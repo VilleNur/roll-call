@@ -17,7 +17,7 @@ runs in the background between the checks.
 - **One list** of waiting updates from two places:
   - [Upkeep](https://github.com/lcestou/upkeep), for apps from GitHub and other websites, and Upkeep itself
   - your own checks, for anything else ([how](#your-own-checks))
-- **Checks by itself** every 6 hours, or as often as you choose, or only when you ask. *Check now* and a middle-click check at once.
+- **Checks by itself** every 30 minutes, or as you choose: from every 5 minutes to once a week, or only when you ask. *Check now* and a middle-click check at once.
 - **Update** one app or all of them, in a terminal window where you see what happens.
 - **Click an app** for what's new, and to skip a version, pause an app for 30 days or go back to an earlier version.
 - **History** of what was updated in the last 120 days. On Arch Linux it has the system packages too, from pacman's log.

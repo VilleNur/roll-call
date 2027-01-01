@@ -7,7 +7,7 @@ import "logic.js" as Logic
 
 KCM.SimpleKCM {
     id: page
-    property int cfg_everyHours
+    property real cfg_everyHours
     property alias cfg_notify: notify.checked
     property alias cfg_showTooltip: showTooltip.checked
     component Hint: QQC2.Label { Layout.fillWidth: true; Layout.maximumWidth: K.Units.gridUnit * 22; wrapMode: Text.WordWrap; opacity: 0.75 }
@@ -16,7 +16,7 @@ KCM.SimpleKCM {
             K.FormData.label: "Check for updates:"
             model: Logic.INTERVALS
             textRole: "text"; valueRole: "hours"
-            currentIndex: Math.max(0, Logic.INTERVALS.findIndex(i => i.hours === page.cfg_everyHours)) // follows Defaults too
+            currentIndex: Math.max(0, Logic.intervalIndex(page.cfg_everyHours)) // follows Defaults too
             onActivated: index => page.cfg_everyHours = Logic.INTERVALS[index].hours
         }
         Hint { text: "Check now in the pop-up, or a middle-click on the icon, checks at once." }

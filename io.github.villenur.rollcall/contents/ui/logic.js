@@ -2,10 +2,14 @@
 
 // How often the widget can check, in hours. 0 = only when asked.
 const INTERVALS = [
-    { hours: 0, text: "Only when I ask" }, { hours: 1, text: "Every hour" }, { hours: 3, text: "Every 3 hours" },
+    { hours: 0, text: "Only when I ask" }, { hours: 5 / 60, text: "Every 5 minutes" }, { hours: 0.25, text: "Every 15 minutes" }, { hours: 0.5, text: "Every 30 minutes" },
+    { hours: 1, text: "Every hour" }, { hours: 3, text: "Every 3 hours" },
     { hours: 6, text: "Every 6 hours" }, { hours: 12, text: "Every 12 hours" }, { hours: 24, text: "Once a day" },
     { hours: 168, text: "Once a week" }
 ]
+
+// The saved number of hours may be rounded.
+function intervalIndex(hours) { return INTERVALS.findIndex(i => Math.abs(i.hours - hours) < 0.01) }
 
 function quoted(arg) { return "'" + String(arg).replace(/'/g, "'\\''") + "'" }
 
@@ -17,8 +21,9 @@ function shortest(hours) {
 
 // Times in seconds. After a failed try it waits a while, so a computer without a network isn't kept busy.
 function due(now, checked, tried, hours) {
-    if (hours <= 0 || (tried <= now && now - tried < 290)) return false
-    return checked > now + 60 || now - checked >= hours * 3600
+    if (hours <= 0 || (tried <= now && now - tried < 200)) return false
+    // The timer comes every 5 minutes. Half of that is taken off, or a check would just miss its turn and wait for the next.
+    return checked > now + 60 || now - checked >= hours * 3600 - 150
 }
 
 function rowsIn(rows, states) { return rows.filter(r => states.indexOf(r.state) >= 0) }

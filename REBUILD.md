@@ -21,6 +21,7 @@ day. Started 2027-01-01, for a desktop PC and a laptop.
 | The widget tells about new versions of Upkeep | Upkeep updates itself only while its window program runs |
 | A Python program that starts, answers and ends | A daemon would be one more thing running. Checking 19 apps takes 1.5 s, showing the saved answers 0.1 s |
 | One timer of 5 minutes, which compares clock times | A long timer stands still while the computer sleeps, so a check could be a night late |
+| Every 30 minutes, and 5 minutes is the shortest time (2027-01-01) | Ville's choice; before it was every 6 hours. A check of 21 apps takes 1.6 s, 0.6 s of processor time and 1 of the 60 requests an hour that GitHub allows an address without a login (Upkeep's own cost none when nothing is new). Shorter would need a faster timer, which runs all the time |
 | No network: nobody is asked | `upkeep check` would note every app as failed |
 | Own skip and pause, not Upkeep's | The same buttons work for every source. Upkeep's pause doesn't quiet an app whose check fails, and its command can't skip a version |
 | An app that can't be checked is not counted on the icon | It is nothing to install, and may last for weeks |

@@ -8,11 +8,21 @@ TestCase {
     function test_due() {
         verify(!Logic.due(1e6, 0, 0, 0), "only when asked")
         verify(Logic.due(1e6, 0, 0, 6), "never checked")
-        verify(!Logic.due(1e6, 1e6 - 6 * 3600 + 1, 0, 6))
+        verify(!Logic.due(1e6, 1e6 - 6 * 3600 + 151, 0, 6))
         verify(Logic.due(1e6, 1e6 - 6 * 3600, 0, 6))
         verify(!Logic.due(1e6, 0, 1e6 - 100, 6), "just tried without a network")
         verify(Logic.due(1e6, 0, 1e6 - 300, 6))
         verify(Logic.due(1e6, 2e6, 2e6, 6), "the clock was wrong")
+        // Turns come every 300 s, and an answer a few seconds after its turn.
+        for (const i of Logic.INTERVALS.filter(i => i.hours > 0)) {
+            const turns = i.hours * 12
+            verify(!Logic.due(300 * (turns - 1), 5, 0, i.hours), i.text + ", too early")
+            verify(Logic.due(300 * turns, 5, 0, i.hours), i.text)
+        }
+    }
+    function test_intervalIndex() {
+        for (const i of Logic.INTERVALS) compare(Logic.INTERVALS[Logic.intervalIndex(Number(i.hours.toFixed(4)))].text, i.text)
+        compare(Logic.intervalIndex(5), -1)
     }
     function test_shortest() { compare(Logic.shortest([0, 24, 6]), 6); compare(Logic.shortest([0]), 0); compare(Logic.shortest([]), 0) }
     function test_quoted() { compare(Logic.quoted("a'; rm b"), "'a'\\''; rm b'") }

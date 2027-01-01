@@ -18,7 +18,7 @@ QtObject {
     property double now: Date.now() / 1000
     property string error: ""
     property var wishes: ({})      // what each widget's settings say
-    readonly property int everyHours: Logic.shortest(Object.values(wishes).map(w => w.hours))
+    readonly property real everyHours: Logic.shortest(Object.values(wishes).map(w => w.hours))
     readonly property string helper: decodeURIComponent(Qt.resolvedUrl("../code/updates.py").toString().replace(/^file:\/\//, ""))
     property int seq: 0
 
