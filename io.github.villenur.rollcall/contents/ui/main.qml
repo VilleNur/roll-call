@@ -11,6 +11,9 @@ PlasmoidItem {
     readonly property var cfg: Plasmoid.configuration
     readonly property int waiting: Logic.rowsIn(Backend.rows, ["waiting"]).length
     readonly property bool inTray: !!(Plasmoid.containmentDisplayHints & PlasmaCore.Types.ContainmentDrawsPlasmoidHeading)
+    // Opened with `updates.py open`. It has settings of its own there, so they can't be changed, and a frame that needs some room.
+    readonly property bool inWindow: Qt.application.name === "plasmawindowed"
+    readonly property int edge: inWindow ? K.Units.largeSpacing : 0
     readonly property bool upright: Plasmoid.formFactor === PlasmaCore.Types.Vertical
     property bool historyOpen: false
 
@@ -89,6 +92,7 @@ PlasmoidItem {
 
         RowLayout {
             spacing: 0
+            Layout.leftMargin: root.edge; Layout.rightMargin: root.edge
             Small { visible: root.historyOpen; text: "Back"; icon.name: "go-previous"; onClicked: root.showHistory(false) }
             K.Heading { level: 3; text: root.historyOpen ? "History" : "Roll Call"; visible: root.historyOpen || !root.inTray; Layout.leftMargin: K.Units.smallSpacing }
             C.Label {
@@ -100,17 +104,18 @@ PlasmoidItem {
             }
             Small { visible: !root.historyOpen; text: "Check now"; icon.name: "view-refresh"; enabled: !Backend.busy; onClicked: Backend.check(true) }
             Small { visible: !root.historyOpen; text: "History"; icon.name: "view-history"; onClicked: root.showHistory(true) }
-            Small { visible: !root.inTray; text: "Settings"; icon.name: "configure"; onClicked: Plasmoid.internalAction("configure").trigger() }
-            Small { visible: !root.inTray; text: "Keep open"; icon.name: "window-pin"; checkable: true; checked: root.cfg.pin; onToggled: root.cfg.pin = checked }
+            Small { visible: !root.inTray && !root.inWindow; text: "Settings"; icon.name: "configure"; onClicked: Plasmoid.internalAction("configure").trigger() }
+            Small { visible: !root.inTray && !root.inWindow; text: "Keep open"; icon.name: "window-pin"; checkable: true; checked: root.cfg.pin; onToggled: root.cfg.pin = checked }
         }
         K.Separator { Layout.fillWidth: true }
 
-        Loader { active: root.historyOpen; visible: active; Layout.fillWidth: true; Layout.fillHeight: true; sourceComponent: HistoryView {} }
+        Loader { active: root.historyOpen; visible: active; Layout.fillWidth: true; Layout.fillHeight: true; Layout.leftMargin: root.edge; Layout.rightMargin: root.edge; sourceComponent: HistoryView {} }
 
         C.ScrollView {
             id: scroll
             visible: !root.historyOpen
             Layout.fillWidth: true; Layout.fillHeight: true
+            Layout.leftMargin: root.edge; Layout.rightMargin: root.edge; Layout.bottomMargin: root.edge
             contentWidth: availableWidth
             ColumnLayout {
                 width: scroll.availableWidth

@@ -62,6 +62,16 @@ Put them in `~/.config/rollcall/sources.json`. Each command is a list of words; 
 | `notes` | Prints what's new. `$OLD` and `$NEW` are the versions |
 | `note`, `url` | A short text, and a page with more (`https` only) |
 
+## For other programs
+
+```sh
+python3 ~/.local/share/plasma/plasmoids/io.github.villenur.rollcall/contents/code/updates.py waiting
+```
+
+It prints what the icon counts, without using the network: the lists `ready` and `manual` with `name`, `installed` and `latest`, as in
+`upkeep status --json`, and the time of the last check in `checked` (0 when there was none). Skipped and paused updates are left out.
+`open` instead of `waiting` opens the widget in a window of its own.
+
 ## Privacy
 
 It asks GitHub which Upkeep is the newest, and runs the checks named above, which ask their own servers. Nothing else is sent. What it

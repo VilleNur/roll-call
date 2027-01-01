@@ -192,6 +192,30 @@ class Choosing(Base):
         self.u.change(lambda d: d["pause"].update({"upkeep:one": time.time() - 1}))
         self.assertEqual(self.states()["upkeep:one"], "failing")
 
+    def test_waiting_for_other_programs(self):
+        self.assertEqual(self.u.waiting(), {"checked": 0, "ready": [], "manual": []})
+        self.upkeep([app("one", "1", "2", "ready"), app("two", "1", "3", "manual"), app("bad", "1", "3", "problem"), app("new", "1", "1", "fresh"),
+                     app("three", "1", "2", "ready"), app("four", "1", "2", "ready")], version="0.2.0")
+        self.program("bar", 'echo "5 -> 6"; exit 10')
+        self.own()
+        self.u.check()
+        self.u.change(lambda d: (d["skip"].update({"upkeep:three": "2"}), d["pause"].update({"upkeep:four": int(time.time()) + 999})))
+        w = self.u.waiting()
+        self.assertGreater(w["checked"], 0)
+        self.assertEqual([r["latest"] for r in w["ready"]], ["2"])
+        self.assertEqual(sorted((r["name"], r["installed"], r["latest"]) for r in w["manual"])[0], ("Task bar", "5", "6"))
+        self.assertEqual(len(w["manual"]), 2)
+
+    def test_window_of_its_own(self):
+        calls, have = [], {"plasmawindowed", "systemd-run"}
+        with mock.patch.object(self.u.shutil, "which", lambda n: n if n in have else None), \
+                mock.patch.object(self.u.subprocess, "Popen", lambda a, **k: calls.append(a)):
+            self.assertEqual(self.u.main(["open"]), 0)
+            have.clear()
+            self.assertEqual(self.u.main(["open"]), 1)
+        self.assertEqual(calls[0][-2:], ["plasmawindowed", "io.github.villenur.rollcall"])
+        self.assertEqual(len(calls), 1)
+
     def test_done_in_upkeeps_window(self):
         self.upkeep([app("one", "1", "2", "ready"), app("two", "1", "1", "fresh")])
         self.u.check()

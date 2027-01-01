@@ -13,6 +13,10 @@ It runs when the widget asks and then ends. Nothing stays in the background.
   terminal back ID [VERSION]
                             put an earlier version back, in a terminal window
   open-upkeep               open Upkeep's window
+
+For other programs, such as a key on a Stream Deck:
+  waiting                   the updates to show, in the form of `upkeep status --json`; no network
+  open                      open the widget in a window of its own
 """
 import fcntl
 import json
@@ -38,6 +42,7 @@ ONLINE = os.environ.get("ROLLCALL_ONLINE") or "api.github.com:443"
 NOTES_MAX = 6000
 HISTORY_DAYS = 120
 UPKEEP = "upkeep:"
+WIDGET = "io.github.villenur.rollcall"
 SELF = "self:upkeep"
 
 os.environ["PATH"] = f"{HOME}/.local/bin:" + os.environ.get("PATH", "/usr/bin:/bin")
@@ -354,6 +359,16 @@ def show():
     return view(d)
 
 
+def waiting():
+    """What the widget counts on its icon, for other programs. `checked` is 0 when it has never looked."""
+    d = show()
+    out = {"checked": d["checked"], "ready": [], "manual": []}
+    for r in d["rows"]:
+        if r["state"] == "waiting":
+            out["manual" if r["status"] == "manual" else "ready"].append({k: r[k] for k in ("name", "installed", "latest")})
+    return out
+
+
 def correct(d, s):
     """An update done in Upkeep's own window is no longer waiting, and one it found since is."""
     now = {a.get("key"): (kind, a) for kind in ("ready", "manual", "held", "failing") for a in s.get(kind) or []}
@@ -505,6 +520,15 @@ def open_upkeep():
     return 0
 
 
+def open_window():
+    if not shutil.which("plasmawindowed"):
+        print("plasmawindowed was not found. It is part of Plasma (plasma-workspace).", file=sys.stderr)
+        return 1
+    subprocess.Popen(apart(["plasmawindowed", WIDGET]), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True)
+    return 0
+
+
 def apart(argv):
     """In a group of its own, so that a restart of Plasma doesn't end it half way."""
     return ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--", *argv] if shutil.which("systemd-run") else argv
@@ -561,6 +585,10 @@ def main(argv):
         return in_terminal(args)
     elif what == "open-upkeep":
         return open_upkeep()
+    elif what == "waiting":
+        out = waiting()
+    elif what == "open":
+        return open_window()
     else:
         print(__doc__, file=sys.stderr)
         return 2

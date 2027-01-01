@@ -43,6 +43,8 @@ QtObject {
     function tick() {
         now = Date.now() / 1000
         if (loaded && Logic.due(now, checked, tried, everyHours)) check(false)
+        // It may have been installed elsewhere, such as in a window of its own.
+        else if (!busy && Logic.rowsIn(rows, ["waiting"]).length) show()
     }
 
     property P5.DataSource exec: P5.DataSource {
