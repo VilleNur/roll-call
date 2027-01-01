@@ -4,9 +4,7 @@
 It runs when the widget asks and then ends. Nothing stays in the background.
 
   show                      what is known now; no network
-  check [--notify] [--packages]
-                            ask every source; --notify tells about new updates,
-                            --packages also has Arch-Update look again
+  check [--notify]          ask every source; --notify tells about new updates
   skip ID VERSION           hide this version; a newer one shows again
   pause ID DAYS             say nothing about this app for some days
   resume ID                 end a skip or a pause
@@ -14,7 +12,6 @@ It runs when the widget asks and then ends. Nothing stays in the background.
   terminal update ID...     install in a terminal window
   terminal back ID [VERSION]
                             put an earlier version back, in a terminal window
-  terminal packages         open the system's own updater
   open-upkeep               open Upkeep's window
 """
 import fcntl
@@ -34,7 +31,6 @@ from pathlib import Path
 HOME = Path.home()
 STATE = Path(os.environ.get("ROLLCALL_STATE") or Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state") / "rollcall")
 CONFIG = Path(os.environ.get("ROLLCALL_CONFIG") or Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config") / "rollcall/sources.json")
-ARCH_STATE = Path(os.environ.get("ROLLCALL_ARCH_STATE") or Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state") / "arch-update")
 PACMAN_LOG = Path(os.environ.get("ROLLCALL_PACMAN_LOG") or "/var/log/pacman.log")
 UPKEEP_APP = HOME / ".local/share/dev.afk.upkeep/stable"
 UPKEEP_RELEASE = os.environ.get("ROLLCALL_UPKEEP_RELEASE") or "https://api.github.com/repos/lcestou/upkeep/releases/latest"
@@ -50,8 +46,7 @@ os.environ["PATH"] = f"{HOME}/.local/bin:" + os.environ.get("PATH", "/usr/bin:/b
 # ---- what is remembered ----
 
 def empty():
-    return {"checked": 0, "offline": False, "errors": [], "rows": [], "packages": None,
-            "skip": {}, "pause": {}, "notified": {}}
+    return {"checked": 0, "offline": False, "errors": [], "rows": [], "skip": {}, "pause": {}, "notified": {}}
 
 
 def load():
@@ -206,7 +201,7 @@ def sources():
     try:
         d = json.loads(CONFIG.read_text())
     except FileNotFoundError:
-        return [], {}
+        return []
     except (OSError, ValueError) as e:
         raise RuntimeError(f"{CONFIG.name} could not be read: {one_line(e)}") from None
     good = []
@@ -214,7 +209,7 @@ def sources():
         if not isinstance(s, dict) or not re.fullmatch(r"[a-z0-9-]+", str(s.get("id", ""))) or not command(s, "check"):
             raise RuntimeError(f"{CONFIG.name}: every app needs an id (a-z, 0-9, -) and a check command")
         good.append(s)
-    return good, d if isinstance(d, dict) else {}
+    return good
 
 
 def command(source, what):
@@ -247,31 +242,19 @@ def ask_own(s):
     return row
 
 
-def packages():
-    """What Arch-Update (Cachy-Update) found last. None without it. It is never asked to install anything from here."""
-    if not shutil.which("arch-update"):
-        return None
-    try:
-        names = [one_line(x, 200) for x in (ARCH_STATE / "last_updates_check").read_text().splitlines() if x.strip()]
-        checked = int((ARCH_STATE / "last_updates_check").stat().st_mtime)
-    except OSError:
-        return {"count": 0, "names": [], "checked": 0}
-    return {"count": len(names), "names": names[:400], "checked": checked}
-
-
-def check(notify=False, look_at_packages=False):
+def check(notify=False):
     busy = Lock("check.lock")
     if not busy.take(wait=False):  # another panel's check: wait for its answer
         busy.take()
         busy.file.close()
         return load()
     try:
-        return check_now(notify, look_at_packages)
+        return check_now(notify)
     finally:
         busy.file.close()
 
 
-def check_now(notify, look_at_packages):
+def check_now(notify):
     if not online():  # not asked at all: Upkeep would note every app as failed
         return change(lambda d: d.update(offline=True))
     got, errors = {}, []
@@ -282,17 +265,15 @@ def check_now(notify, look_at_packages):
         except Exception as e:  # one broken source must not hide the others
             errors.append({"name": name, "why": one_line(e) or type(e).__name__})
 
-    own, _ = [], {}
+    own = []
     try:
-        own, _ = sources()
+        own = sources()
     except RuntimeError as e:
         errors.append({"name": "Own checks", "why": str(e)})
     jobs = [threading.Thread(target=ask, args=("Upkeep", ask_upkeep))]
     if shutil.which("upkeep"):
         jobs.append(threading.Thread(target=ask, args=("Upkeep's own version", ask_upkeep_itself)))
     jobs += [threading.Thread(target=ask, args=("own:" + s["id"], lambda s=s: ask_own(s))) for s in own]
-    if look_at_packages and shutil.which("arch-update"):
-        jobs.append(threading.Thread(target=run, args=(["arch-update", "--check"], 90)))
     for j in jobs:
         j.start()
     for j in jobs:
@@ -315,7 +296,7 @@ def check_now(notify, look_at_packages):
             b = before.get(r["id"])
             if r["status"] == "failing" and r["by"] == "own" and b and b["status"] == "ready":
                 r.update({k: b[k] for k in ("installed", "latest", "notes", "status")}, detail="The latest check failed: " + r["detail"])
-        d.update(rows=new, errors=errors, offline=False, checked=int(time.time()), packages=packages())
+        d.update(rows=new, errors=errors, offline=False, checked=int(time.time()))
         forget(d)
         fresh = [r for r in view(d)["rows"] if r["state"] == "waiting" and d["notified"].get(r["id"]) != r["latest"]]
         d["notified"] = {r["id"]: r["latest"] for r in d["rows"] if r["status"] in ("ready", "manual")}
@@ -364,9 +345,8 @@ def view(d):
 
 
 def show():
-    """The saved answers, put right with what Upkeep and Arch-Update have saved since. About 0.1 s, no network."""
+    """The saved answers, put right with what Upkeep has saved since. About 0.1 s, no network."""
     d = load()
-    d["packages"] = packages()
     if any(r["by"] == "upkeep" for r in d["rows"]) and shutil.which("upkeep"):
         s = next(json_lines(run(["upkeep", "status", "--json"], 20)[1]), None)
         if s and isinstance(s.get("counts"), dict):
@@ -449,7 +429,7 @@ def remember(row, before, after, result, detail=""):
 
 
 def own_source(row_id):
-    return next((s for s in sources()[0] if "own:" + s["id"] == row_id), None)
+    return next((s for s in sources() if "own:" + s["id"] == row_id), None)
 
 
 def do_own(row, what):
@@ -531,10 +511,7 @@ def apart(argv):
 
 
 def terminal(args):
-    if args == ["packages"]:
-        inner = command(sources()[1], "packages") or ["arch-update"]
-    else:
-        inner = [sys.executable, "-I", os.path.abspath(__file__), "in-terminal", *args]
+    inner = [sys.executable, "-I", os.path.abspath(__file__), "in-terminal", *args]
     if shutil.which("konsole"):
         argv = ["konsole", "--separate", "-e", *inner]
     elif shutil.which("xdg-terminal-exec"):
@@ -565,7 +542,7 @@ def main(argv):
     if what == "show":
         out = show()
     elif what == "check":
-        check("--notify" in args, "--packages" in args)
+        check("--notify" in args)
         out = show()
     elif what == "skip" and len(args) == 2:
         change(lambda d: d["skip"].update({args[0]: args[1]}))
@@ -578,7 +555,7 @@ def main(argv):
         out = show()
     elif what == "history":
         out = history()
-    elif what == "terminal" and args and args[0] in ("update", "back", "packages"):
+    elif what == "terminal" and args and args[0] in ("update", "back"):
         return terminal(args)
     elif what == "in-terminal" and len(args) >= 2 and args[0] in ("update", "back"):
         return in_terminal(args)

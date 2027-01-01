@@ -23,10 +23,6 @@ function due(now, checked, tried, hours) {
 
 function rowsIn(rows, states) { return rows.filter(r => states.indexOf(r.state) >= 0) }
 
-function count(rows, packages, withPackages) {
-    return rowsIn(rows, ["waiting"]).length + (withPackages && packages ? packages.count : 0)
-}
-
 function plural(n, one, many) { return n + " " + (n === 1 ? one : many) }
 
 function ago(seconds) {
@@ -66,12 +62,11 @@ function summary(row, now, locale) {
     return parts.filter(p => p).join(" · ")
 }
 
-function hover(rows, packages, now, checked, offline) {
+function hover(rows, now, checked, offline) {
     const names = rowsIn(rows, ["waiting"]).map(r => r.name + " " + r.latest)
     const lines = names.slice(0, 6)
     if (names.length > 6) lines.push("and " + (names.length - 6) + " more")
-    if (packages && packages.count) lines.push(plural(packages.count, "system package", "system packages"))
-    if (!lines.length) lines.push("Everything is up to date")
+    if (!lines.length) lines.push("All apps are up to date")
     lines.push(checkedText(now, checked, offline))
     return lines.join("\n")
 }

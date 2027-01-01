@@ -48,7 +48,7 @@ class Base(unittest.TestCase):
         Release.tag = "v0.2.0"
         at = f"127.0.0.1:{self.server.server_port}"
         env = {"HOME": str(self.home), "PATH": f"{self.home}/none:/usr/bin:/bin", "ROLLCALL_STATE": str(self.home / "state"),
-               "ROLLCALL_CONFIG": str(self.home / "sources.json"), "ROLLCALL_ARCH_STATE": str(self.home / "arch"),
+               "ROLLCALL_CONFIG": str(self.home / "sources.json"),
                "ROLLCALL_PACMAN_LOG": str(self.home / "pacman.log"), "ROLLCALL_UPKEEP_RELEASE": f"http://{at}/", "ROLLCALL_ONLINE": at}
         p = mock.patch.dict(os.environ, env)
         p.start()
@@ -56,12 +56,7 @@ class Base(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("updates", CODE)
         self.u = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.u)
-        # arch-update and notify-send may be installed where the tests run
         self.program("notify-send", f'printf "%s\\n" "$@" >> {self.home}/notes')
-        which = self.u.shutil.which
-        p = mock.patch.object(self.u.shutil, "which", lambda n: which(n) if n != "arch-update" or (self.bin / n).exists() else None)
-        p.start()
-        self.addCleanup(p.stop)
 
     def program(self, name, body):
         f = self.bin / name
@@ -107,7 +102,7 @@ class Checking(Base):
     def test_nothing_installed(self):
         self.u.check()
         d = self.u.show()
-        self.assertEqual((d["rows"], d["errors"], d["packages"]), ([], [], None))
+        self.assertEqual((d["rows"], d["errors"]), ([], []))
         self.assertGreater(d["checked"], 0)
 
     def test_no_network_asks_nobody_and_keeps_the_list(self):
@@ -171,18 +166,6 @@ class Checking(Base):
         for t in ts:
             t.join()
         self.assertEqual((self.home / "asked").read_text().splitlines().count("check --json"), 1)
-
-    def test_packages(self):
-        self.program("arch-update", f"echo looked >> {self.home}/arch-asked")
-        (self.home / "arch").mkdir()
-        (self.home / "arch/last_updates_check").write_text("gcc 1 -> 2\nmesa 3 -> 4\n")
-        self.u.check()
-        self.assertEqual(self.u.show()["packages"]["count"], 2)
-        self.assertFalse((self.home / "arch-asked").exists())
-        self.u.check(look_at_packages=True)
-        self.assertTrue((self.home / "arch-asked").exists())
-        (self.home / "arch/last_updates_check").write_text("\n")
-        self.assertEqual(self.u.show()["packages"]["count"], 0)
 
 
 class Choosing(Base):
@@ -293,15 +276,13 @@ class Terminal(Base):
                 mock.patch.object(self.u.subprocess, "run", lambda a, **_: calls.append(a) or mock.Mock(returncode=0)), \
                 contextlib.redirect_stderr(io.StringIO()):
             self.u.main(["terminal", "update", "upkeep:a b", "own:$(x)"])
-            self.u.main(["terminal", "packages"])
             have.discard("systemd-run")
-            self.u.main(["terminal", "packages"])
+            self.u.main(["terminal", "back", "own:a"])
             have.discard("konsole")
-            self.assertEqual(self.u.main(["terminal", "packages"]), 1)
+            self.assertEqual(self.u.main(["terminal", "back", "own:a"]), 1)
         self.assertEqual(calls[0][:6], ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--"])
         self.assertEqual(calls[0][-4:], ["in-terminal", "update", "upkeep:a b", "own:$(x)"])
-        self.assertEqual(calls[1][-4:], ["konsole", "--separate", "-e", "arch-update"])
-        self.assertEqual(calls[2], ["konsole", "--separate", "-e", "arch-update"])
+        self.assertEqual((calls[1][:3], calls[1][-3:]), (["konsole", "--separate", "-e"], ["in-terminal", "back", "own:a"]))
 
     def test_an_error_stays_readable(self):
         with mock.patch.object(self.u, "update", side_effect=RuntimeError("boom")), mock.patch("builtins.input") as wait, \
@@ -340,7 +321,7 @@ class Words(Base):
         self.assertEqual([self.u.web(x) for x in ("https://a.b/c", "http://a.b", "file:///etc", "https://a b", None)], ["https://a.b/c", "", "", "", ""])
 
     def test_commands(self):
-        for bad in ([], ["rm"], ["skip", "x"], ["pause", "x", "0"], ["pause", "x", "9999"], ["terminal", "sh"], ["in-terminal", "sh", "x"]):
+        for bad in ([], ["rm"], ["skip", "x"], ["pause", "x", "0"], ["pause", "x", "9999"], ["terminal", "sh"], ["terminal", "packages"], ["in-terminal", "sh", "x"]):
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(self.u.main(bad), 2, bad)
 

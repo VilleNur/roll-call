@@ -24,8 +24,7 @@ day. Started 2027-01-01, for a desktop PC and a laptop.
 | No network: nobody is asked | `upkeep check` would note every app as failed |
 | Own skip and pause, not Upkeep's | The same buttons work for every source. Upkeep's pause doesn't quiet an app whose check fails, and its command can't skip a version |
 | An app that can't be checked is not counted on the icon | It is nothing to install, and may last for weeks |
-| System packages are counted by Arch-Update, and only *Check now* asks it to look again | It checks every hour by itself and installs well. Two programs that install packages would be one too many |
-| The icon doesn't count system packages unless asked | Arch-Update has its own icon for them |
+| No system packages in the list, only in the history (2027-01-01) | Cachy-Update checks them every hour, has its own icon, lists the versions, marks kernels and tells when to restart. A first version had a row with their number and a button, which added nothing. In the history they help to see what changed on one day |
 | Updates run in a terminal window, in a systemd scope of their own | They can ask questions. An update that restarts Plasma would otherwise end itself half way |
 | Own checks are lists of words in a file, not a settings page | No shell to quote for, and they are set once |
 | All names and notes are plain text, notes without pictures and link addresses, links only `https` | They come from strangers. Qt would show HTML in them and fetch its pictures |
@@ -42,6 +41,7 @@ Flatpak, widgets from KDE's store, firmware and news. Good as the only updater o
 
 ## Left out
 
+- Firmware: fwupd checks it daily, and on these two computers it covers only the Secure Boot lists, not the BIOS.
 - "Restart needed": Ville's system updater already tells it (2027-01-01).
 - Updates of local AI programs: they have a manager of their own.
 

@@ -8,7 +8,7 @@ id=io.github.villenur.rollcall
 work=$(mktemp -d)
 if [[ ${KEEP:-} ]]; then echo "$work"; else trap 'rm -rf "$work"' EXIT; fi
 home=$work/home
-mkdir -p "$home/.local/bin" "$work/arch" "$work/rollcall"
+mkdir -p "$home/.local/bin" "$work/rollcall"
 cp -R "$id" "$work/pkg"
 find "$work/pkg" -name __pycache__ -prune -exec rm -r {} +
 
@@ -38,9 +38,7 @@ h = [("Retro Console", "1.7", "1.8", "updated", 9000, ""), ("Offline Maps", "1.0
 (work / "past").write_text("\n".join(json.dumps({"name": n, "from": a, "to": b, "result": r, "at": iso(t), "detail": d}) for n, a, b, r, t, d in h))
 log = lambda t, *p: "".join(f"[{time.strftime('%Y-%m-%dT%H:%M:%S+0000', time.gmtime(now - t))}] [ALPM] upgraded {x}\n" for x in p)
 (work / "pacman.log").write_text(log(700000, "mesa (1 -> 2)", "zlib (1 -> 2)") + log(12000, "firefox (150.0-1 -> 150.1-1)", "linux (7.1-1 -> 7.1-2)", "mesa (1:27.1-1 -> 1:27.2-1)"))
-(work / "arch/last_updates_check").write_text("curl 8.1-1 -> 8.2-1\nsqlite 3.50-1 -> 3.51-1\n")
 (home / ".local/bin/upkeep").write_text(f'#!/bin/sh\n[ "$1" = status ] && cat {work}/status\n[ "$1" = history ] && cat {work}/past\nexit 0\n')
-(home / ".local/bin/arch-update").write_text("#!/bin/sh\n")
 E
 chmod +x "$home"/.local/bin/*
 
@@ -79,7 +77,7 @@ shoot() { # name, colours, Plasma theme, icons, history or not
     { cat "/usr/share/color-schemes/$2.colors"; printf '[Icons]\nTheme=%s\n' "$4"; } > "$d/config/kdeglobals"
     printf '[Theme]\nname=%s\n' "$3" > "$d/config/plasmarc"
     env -u WAYLAND_DISPLAY -u DISPLAY HOME="$home" LC_ALL=C.UTF-8 \
-        ROLLCALL_STATE="$work/rollcall" ROLLCALL_ARCH_STATE="$work/arch" ROLLCALL_PACMAN_LOG="$work/pacman.log" ROLLCALL_CONFIG="$work/none" ROLLCALL_ONLINE=127.0.0.1:1 \
+        ROLLCALL_STATE="$work/rollcall" ROLLCALL_PACMAN_LOG="$work/pacman.log" ROLLCALL_CONFIG="$work/none" ROLLCALL_ONLINE=127.0.0.1:1 \
         XDG_CONFIG_HOME="$d/config" XDG_DATA_HOME="$d/data" XDG_STATE_HOME="$d/state" XDG_CACHE_HOME="$d/cache" \
         QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME=kde QT_QUICK_BACKEND=software QT_FORCE_STDERR_LOGGING=1 \
         timeout 25 dbus-run-session -- plasmawindowed "$id" > "$d/log" 2>&1 &

@@ -9,7 +9,7 @@ import "logic.js" as Logic
 PlasmoidItem {
     id: root
     readonly property var cfg: Plasmoid.configuration
-    readonly property int waiting: Logic.count(Backend.rows, Backend.packages, cfg.countPackages)
+    readonly property int waiting: Logic.rowsIn(Backend.rows, ["waiting"]).length
     readonly property bool inTray: !!(Plasmoid.containmentDisplayHints & PlasmaCore.Types.ContainmentDrawsPlasmoidHeading)
     readonly property bool upright: Plasmoid.formFactor === PlasmaCore.Types.Vertical
     property bool historyOpen: false
@@ -32,7 +32,7 @@ PlasmoidItem {
     ]
     hideOnWindowDeactivate: !cfg.pin
     toolTipMainText: cfg.showTooltip ? "Roll Call" : ""
-    toolTipSubText: cfg.showTooltip ? Logic.hover(Backend.rows, Backend.packages, Backend.now, Backend.checked, Backend.offline) : ""
+    toolTipSubText: cfg.showTooltip ? Logic.hover(Backend.rows, Backend.now, Backend.checked, Backend.offline) : ""
     toolTipTextFormat: Text.PlainText
 
     function showHistory(on) {
@@ -122,7 +122,7 @@ PlasmoidItem {
                 }
 
                 Section {
-                    title: full.waitingRows.length ? "Waiting (" + full.waitingRows.length + ")" : Backend.checked ? "Everything is up to date" : "Press Check now to begin"
+                    title: full.waitingRows.length ? "Waiting (" + full.waitingRows.length + ")" : Backend.checked ? "All apps are up to date" : "Press Check now to begin"
                     C.Button {
                         visible: full.ready.length > 1
                         text: "Update all"
@@ -131,23 +131,6 @@ PlasmoidItem {
                     }
                 }
                 Rows { model: full.waitingRows }
-
-                RowLayout {
-                    visible: !!Backend.packages
-                    Layout.fillWidth: true
-                    Layout.leftMargin: K.Units.smallSpacing
-                    ColumnLayout {
-                        spacing: 0
-                        C.Label { text: "System packages"; Layout.fillWidth: true }
-                        C.Label {
-                            readonly property int n: Backend.packages ? Backend.packages.count : 0
-                            text: n ? Logic.plural(n, "update", "updates") + ": " + Backend.packages.names.map(p => p.split(" ")[0]).join(", ") : "Up to date"
-                            textFormat: Text.PlainText; elide: Text.ElideRight; font: K.Theme.smallFont; opacity: 0.7
-                            Layout.fillWidth: true
-                        }
-                    }
-                    C.Button { visible: !!Backend.packages && Backend.packages.count > 0; text: "Open updater"; enabled: Backend.windows === 0; onClicked: Backend.window(["packages"]) }
-                }
 
                 Section { visible: full.failingRows.length > 0; title: "Needs a look (" + full.failingRows.length + ")" }
                 Rows { model: full.failingRows }

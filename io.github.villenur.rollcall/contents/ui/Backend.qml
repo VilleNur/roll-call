@@ -7,7 +7,6 @@ import "logic.js" as Logic
 QtObject {
     id: backend
     property var rows: []
-    property var packages: null
     property var errors: []
     property var history: []
     property bool loaded: false
@@ -33,12 +32,12 @@ QtObject {
         exec.connectSource("exec python3 -I " + [helper].concat(args).map(Logic.quoted).join(" ") + " #" + args[0] + ":" + seq)
     }
     function show() { now = Date.now() / 1000; ask(["show"]) }
-    // By hand it also has the system's updater look again; by itself that one checks on its own.
+    // Only a check by itself notifies: after a click the list is in front of you.
     function check(byHand) {
         if (busy) return
         busy = true
         tried = Date.now() / 1000
-        ask(["check"].concat(byHand ? ["--packages"] : Object.values(wishes).some(w => w.notify) ? ["--notify"] : []))
+        ask(["check"].concat(!byHand && Object.values(wishes).some(w => w.notify) ? ["--notify"] : []))
     }
     function window(args) { windows += 1; ask(["terminal"].concat(args)) }
     function tick() {
@@ -69,7 +68,7 @@ QtObject {
             try { d = JSON.parse(data.stdout) } catch (e) { backend.error = "The helper's answer could not be read."; return }
             backend.error = ""
             if (what === "history") { backend.history = d; return }
-            backend.rows = d.rows; backend.packages = d.packages; backend.errors = d.errors
+            backend.rows = d.rows; backend.errors = d.errors
             backend.checked = d.checked; backend.offline = d.offline
             backend.loaded = true
         }

@@ -16,10 +16,6 @@ TestCase {
     }
     function test_shortest() { compare(Logic.shortest([0, 24, 6]), 6); compare(Logic.shortest([0]), 0); compare(Logic.shortest([]), 0) }
     function test_quoted() { compare(Logic.quoted("a'; rm b"), "'a'\\''; rm b'") }
-    function test_count() {
-        const rows = [row({}), row({ state: "skipped" }), row({ state: "failing" }), row({ state: "fresh" })]
-        compare(Logic.count(rows, { count: 7 }, false), 1); compare(Logic.count(rows, { count: 7 }, true), 8); compare(Logic.count(rows, null, true), 1)
-    }
     function test_texts() {
         compare(Logic.ago(59), "just now"); compare(Logic.ago(61), "1 min ago"); compare(Logic.ago(86400), "1 day ago"); compare(Logic.ago(200000), "2 days ago")
         compare(Logic.size(89160184), "89 MB"); compare(Logic.size(78192), "78 kB"); compare(Logic.size(0), "")
@@ -31,9 +27,9 @@ TestCase {
         compare(Logic.summary(row({ installed: "", status: "manual" }), 0, fi), "1.1 · updated by hand")
     }
     function test_hover() {
-        compare(Logic.hover([], null, 100, 90, false), "Everything is up to date\nChecked just now")
-        compare(Logic.hover([row({})], { count: 1 }, 100, 90, false), "App 1.1\n1 system package\nChecked just now")
-        compare(Logic.hover([1, 2, 3, 4, 5, 6, 7, 8].map(() => row({})), null, 100, 90, false).split("\n")[6], "and 2 more")
+        compare(Logic.hover([], 100, 90, false), "All apps are up to date\nChecked just now")
+        compare(Logic.hover([row({}), row({ state: "skipped" })], 100, 90, false), "App 1.1\nChecked just now")
+        compare(Logic.hover([1, 2, 3, 4, 5, 6, 7, 8].map(() => row({})), 100, 90, false).split("\n")[6], "and 2 more")
     }
     function test_history() {
         const now = new Date(2026, 3, 12, 10).getTime() / 1000

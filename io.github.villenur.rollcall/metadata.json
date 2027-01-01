@@ -3,7 +3,7 @@
   "KPlugin": {
     "Authors": [{"Name": "VilleNur"}],
     "Category": "System Information",
-    "Description": "Which of your apps have an update: Upkeep's list, your own checks and system packages in one place",
+    "Description": "Which of your apps have an update: Upkeep's list and your own checks in one place",
     "Icon": "system-software-update",
     "Id": "io.github.villenur.rollcall",
     "License": "MIT",
