@@ -13,6 +13,7 @@ It runs when the widget asks and then ends. Nothing stays in the background.
   terminal back ID [VERSION]
                             put an earlier version back, in a terminal window
   open-upkeep               open Upkeep's window
+  restart-plasma            restart Plasma, so that updated widgets are used
 
 For other programs, such as a key on a Stream Deck:
   waiting                   the updates to show, in the form of `upkeep status --json`; no network
@@ -51,7 +52,7 @@ os.environ["PATH"] = f"{HOME}/.local/bin:" + os.environ.get("PATH", "/usr/bin:/b
 # ---- what is remembered ----
 
 def empty():
-    return {"checked": 0, "offline": False, "errors": [], "rows": [], "skip": {}, "pause": {}, "notified": {}}
+    return {"checked": 0, "offline": False, "errors": [], "rows": [], "skip": {}, "pause": {}, "notified": {}, "widgets": {}}
 
 
 def load():
@@ -356,7 +357,77 @@ def show():
         s = next(json_lines(run(["upkeep", "status", "--json"], 20)[1]), None)
         if s and isinstance(s.get("counts"), dict):
             correct(d, s)
+    used, auto = widgets_in_use()
+    d["restart"], seen = outdated(used, d["widgets"], plasma_started())
+    if seen != d["widgets"]:
+        change(lambda d: d.update(widgets=seen))
+    d["autoRestart"] = auto
+    del d["widgets"]
     return view(d)
+
+
+# ---- widgets that Plasma still runs in their old version ----
+
+def plasma_started():
+    """When the running Plasma was started, or None."""
+    now = time.time() - time.clock_gettime(time.CLOCK_BOOTTIME)
+    times = []
+    for p in Path("/proc").glob("[0-9]*"):
+        try:
+            if (p / "comm").read_text() == "plasmashell\n" and p.stat().st_uid == os.getuid():
+                times.append(now + int((p / "stat").read_text().rpartition(")")[2].split()[19]) / os.sysconf("SC_CLK_TCK"))
+        except (OSError, ValueError, IndexError):
+            continue
+    return max(times, default=None)
+
+
+def widgets_in_use():
+    """The widgets on panels, desktops and in the tray, and whether this one is set to restart Plasma."""
+    used, options, section = {}, set(), ""
+    for f in Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config").glob("plasma-*-appletsrc"):
+        try:
+            lines = f.read_text(errors="replace").splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            if line.startswith("["):
+                section = f.name + line
+            elif line.startswith("plugin="):
+                used[section] = line[7:]
+            elif line == "restartPlasma=true":
+                options.add(section.removesuffix("[Configuration][General]"))
+    return set(used.values()), any(used.get(o) == WIDGET for o in options)
+
+
+def outdated(used, seen, started):
+    """Widgets changed since Plasma started, and for each one the file time of the version Plasma has.
+    One seen for the first time was just added, so Plasma has read its newest files."""
+    found, now = [], {}
+    if not started:
+        return found, seen
+    for name in sorted(used):
+        folder = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share") / "plasma/plasmoids" / name
+        try:
+            at = max(int(os.stat(os.path.join(d, f)).st_ctime_ns) for d, _, files in os.walk(folder) if not d.endswith("__pycache__") for f in files)
+            about = json.loads((folder / "metadata.json").read_text())["KPlugin"]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        now[name] = at if at / 1e9 <= started else seen.get(name, at)
+        if now[name] != at:
+            found.append({"name": str(about.get("Name") or name), "at": at / 1e9})
+    return found, now
+
+
+def restart_plasma():
+    """Programs started from Plasma have groups of their own, so they stay open."""
+    unit = "plasma-plasmashell.service"
+    if run(["systemctl", "--user", "is-active", "--quiet", unit], 10)[0] != 0:
+        print("Plasma can't be restarted from here. Log out and in to use the new version.", file=sys.stderr)
+        return 1
+    code, _, err = run(["systemctl", "--user", "restart", unit], 60)
+    if code != 0:
+        print("Plasma didn't restart: " + one_line(err), file=sys.stderr)
+    return code
 
 
 def waiting():
@@ -585,6 +656,8 @@ def main(argv):
         return in_terminal(args)
     elif what == "open-upkeep":
         return open_upkeep()
+    elif what == "restart-plasma":
+        return restart_plasma()
     elif what == "waiting":
         out = waiting()
     elif what == "open":

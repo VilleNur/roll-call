@@ -20,6 +20,11 @@ TestCase {
             verify(Logic.due(300 * turns, 5, 0, i.hours), i.text)
         }
     }
+    function test_restartText() {
+        compare(Logic.restartText([{ name: "Clock" }]), "Clock was updated. Restart Plasma to use the new version.")
+        compare(Logic.restartText([{ name: "Clock" }, { name: "Note" }]), "2 widgets were updated. Restart Plasma to use the new versions.")
+        compare(Logic.hover([], 100, 90, false, [{ name: "Clock" }]).split("\n")[1], Logic.restartText([{ name: "Clock" }]))
+    }
     function test_intervalIndex() {
         for (const i of Logic.INTERVALS) compare(Logic.INTERVALS[Logic.intervalIndex(Number(i.hours.toFixed(4)))].text, i.text)
         compare(Logic.intervalIndex(5), -1)
@@ -29,7 +34,7 @@ TestCase {
     function test_texts() {
         compare(Logic.ago(59), "just now"); compare(Logic.ago(61), "1 min ago"); compare(Logic.ago(86400), "1 day ago"); compare(Logic.ago(200000), "2 days ago")
         compare(Logic.size(89160184), "89 MB"); compare(Logic.size(78192), "78 kB"); compare(Logic.size(0), "")
-        compare(Logic.checkedText(1000, 0, false), "Not checked yet"); compare(Logic.checkedText(1000, 0, true), "No network")
+        compare(Logic.checkedText(1000, 0, false, []), "Not checked yet"); compare(Logic.checkedText(1000, 0, true), "No network")
         compare(Logic.checkedText(1000, 400, true), "No network, checked 10 min ago")
         compare(Logic.summary(row({ size: 89160184, published: "1970-01-01T00:00:00Z".replace("1970", "2026") }), Date.parse("2026-01-01T02:00:00Z") / 1000, fi), "1.0 → 1.1 · 89 MB · released 2 h ago")
         compare(Logic.summary(row({ state: "fresh", latest: "1.0" }), 0, fi), "1.0")
@@ -37,9 +42,9 @@ TestCase {
         compare(Logic.summary(row({ installed: "", status: "manual" }), 0, fi), "1.1 · updated by hand")
     }
     function test_hover() {
-        compare(Logic.hover([], 100, 90, false), "All apps are up to date\nChecked just now")
-        compare(Logic.hover([row({}), row({ state: "skipped" })], 100, 90, false), "App 1.1\nChecked just now")
-        compare(Logic.hover([1, 2, 3, 4, 5, 6, 7, 8].map(() => row({})), 100, 90, false).split("\n")[6], "and 2 more")
+        compare(Logic.hover([], 100, 90, false, []), "All apps are up to date\nChecked just now")
+        compare(Logic.hover([row({}), row({ state: "skipped" })], 100, 90, false, []), "App 1.1\nChecked just now")
+        compare(Logic.hover([1, 2, 3, 4, 5, 6, 7, 8].map(() => row({})), 100, 90, false, []).split("\n")[6], "and 2 more")
     }
     function test_history() {
         const now = new Date(2026, 3, 12, 10).getTime() / 1000

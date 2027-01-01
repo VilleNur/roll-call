@@ -14,6 +14,10 @@ QtObject {
     property bool busy: false      // checking
     property int windows: 0        // terminal windows open
     property double checked: 0
+    property var restart: []       // widgets that Plasma still runs in their old version
+    property bool restarting: false
+    property double opened: 0      // when the first of the open windows was opened
+    property int answer: 0         // the list asked for when the last window was closed
     property double tried: 0
     property double now: Date.now() / 1000
     property string error: ""
@@ -39,26 +43,34 @@ QtObject {
         tried = Date.now() / 1000
         ask(["check"].concat(!byHand && Object.values(wishes).some(w => w.notify) ? ["--notify"] : []))
     }
-    function window(args) { windows += 1; ask(["terminal"].concat(args)) }
+    function window(args) {
+        if (windows === 0) opened = Date.now() / 1000
+        windows += 1
+        later.stop()
+        ask(["terminal"].concat(args))
+    }
+    function restartPlasma() { if (windows === 0 && !restarting) { restarting = true; ask(["restart-plasma"]) } }
     function tick() {
         now = Date.now() / 1000
         if (loaded && Logic.due(now, checked, tried, everyHours)) check(false)
         // It may have been installed elsewhere, such as in a window of its own.
-        else if (!busy && Logic.rowsIn(rows, ["waiting"]).length) show()
+        else if (!busy && (restart.length || Logic.rowsIn(rows, ["waiting"]).length)) show()
     }
 
     property P5.DataSource exec: P5.DataSource {
         engine: "executable"
         onNewData: (source, data) => {
             disconnectSource(source)
-            const what = source.slice(source.lastIndexOf("#") + 1).split(":")[0]
+            const [what, number] = source.slice(source.lastIndexOf("#") + 1).split(":")
             const failed = data["exit code"] !== 0
             backend.now = Date.now() / 1000
             if (what === "check") backend.busy = false
+            if (what === "restart-plasma") backend.restarting = false
             if (what === "terminal") {
                 backend.windows -= 1
                 backend.error = failed ? (data.stderr || "").trim() : ""
                 backend.show()
+                if (backend.windows === 0) backend.answer = backend.seq
                 return
             }
             if (failed) {
@@ -66,15 +78,20 @@ QtObject {
                 return
             }
             if (what === "open-upkeep") return
+            if (what === "restart-plasma") { backend.show(); return } // only in a window of its own: on a panel this ends here
             let d
             try { d = JSON.parse(data.stdout) } catch (e) { backend.error = "The helper's answer could not be read."; return }
             backend.error = ""
             if (what === "history") { backend.history = d; return }
             backend.rows = d.rows; backend.errors = d.errors
             backend.checked = d.checked; backend.offline = d.offline
+            backend.restart = d.restart
             backend.loaded = true
+            if (Number(number) === backend.answer && backend.windows === 0 && d.autoRestart && d.restart.some(w => w.at >= backend.opened)) later.start()
         }
     }
+    // A moment for other widgets to save, such as a note that was just written.
+    property Timer later: Timer { interval: 3000; onTriggered: backend.restartPlasma() }
     property Timer clock: Timer { interval: 300000; repeat: true; running: backend.everyHours > 0; onTriggered: backend.tick() }
     // After login the network needs a moment, and other programs come first.
     property Timer first: Timer { interval: 60000; running: true; onTriggered: backend.tick() }

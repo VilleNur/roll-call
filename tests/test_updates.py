@@ -352,6 +352,102 @@ class Words(Base):
                 self.assertEqual(self.u.main(bad), 2, bad)
 
 
+class Restart(Base):
+    def setUp(self):
+        super().setUp()
+        self.started = time.time() - 50
+        p = mock.patch.object(self.u, "plasma_started", lambda: self.started)
+        p.start()
+        self.addCleanup(p.stop)
+        self.write("clock", "Clock")
+        self.use("clock")
+
+    def write(self, name, title):
+        d = self.home / ".local/share/plasma/plasmoids" / name
+        shutil.rmtree(d, ignore_errors=True)
+        (d / "contents").mkdir(parents=True)
+        (d / "metadata.json").write_text(json.dumps({"KPlugin": {"Name": title}}))
+        (d / "contents/main.qml").write_text("Item {}")
+        time.sleep(0.01)
+
+    def use(self, *names, more=""):
+        f = self.home / ".config/plasma-org.kde.plasma.desktop-appletsrc"
+        f.parent.mkdir(exist_ok=True)
+        f.write_text("[Containments][1]\nplugin=org.kde.panel\n" + "".join(
+            f"\n[Containments][1][Applets][{i}]\nimmutability=1\nplugin={n}\n" for i, n in enumerate(names, 2)) + more)
+
+    def names(self):
+        return [w["name"] for w in self.u.show()["restart"]]
+
+    def test_an_updated_widget(self):
+        self.started = time.time() + 1
+        self.assertEqual(self.names(), [])
+        self.started -= 50
+        self.assertEqual(self.names(), [], "the same files as before")
+        before = time.time()
+        self.write("clock", "Clock")
+        self.write("other", "Not used")
+        w = self.u.show()["restart"]
+        self.assertEqual([x["name"] for x in w], ["Clock"])
+        self.assertGreaterEqual(w[0]["at"], before - 0.1)
+        self.assertEqual(self.names(), ["Clock"], "also the next time")
+        self.started = time.time() + 1
+        self.assertEqual(self.names(), [], "Plasma was restarted")
+
+    def test_a_widget_added_just_now(self):
+        self.assertEqual(self.names(), [], "Plasma has read its newest files")
+        self.write("clock", "Clock")
+        self.assertEqual(self.names(), ["Clock"])
+
+    def test_without_plasma_or_with_odd_files(self):
+        self.names()
+        self.write("clock", "Clock")
+        started, self.started = self.started, None
+        self.assertEqual(self.names(), [])
+        self.started = started
+        self.assertEqual(self.names(), ["Clock"])
+        (self.home / ".local/share/plasma/plasmoids/clock/metadata.json").write_text("[]")
+        self.assertEqual(self.names(), [])
+        self.use("gone")
+        self.assertEqual(self.names(), [])
+
+    def test_the_setting(self):
+        mine = "\n[Containments][1][Applets][3][Configuration][General]\nrestartPlasma=true\n"
+        self.assertFalse(self.u.show()["autoRestart"])
+        self.use("clock", "other", more=mine)
+        self.assertFalse(self.u.show()["autoRestart"], "another widget's setting")
+        self.use("clock", self.u.WIDGET, more=mine)
+        self.assertTrue(self.u.show()["autoRestart"])
+
+    def test_restarting(self):
+        log = self.home / "log"
+        def systemctl(active, restart):
+            f = self.bin / "systemctl"
+            f.write_text(f'#!/bin/sh\necho "$@" >> {log}\ncase "$2" in is-active) exit {active};; *) echo broken >&2; exit {restart};; esac\n')
+            f.chmod(0o755)
+        systemctl(0, 0)
+        self.assertEqual(self.u.main(["restart-plasma"]), 0)
+        self.assertEqual(log.read_text().splitlines()[-1], "--user restart plasma-plasmashell.service")
+        for active, restart, text in ((3, 0, "Log out and in"), (0, 1, "broken")):
+            systemctl(active, restart)
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(self.u.main(["restart-plasma"]), 1)
+            self.assertIn(text, err.getvalue())
+
+
+class RunningPlasma(Base):
+    def test_start_time(self):
+        """Any program will do: this one's name is changed to Plasma's."""
+        before = time.time()
+        code = "import ctypes,sys;ctypes.CDLL(None).prctl(15,b'plasmashell',0,0,0);print(1,flush=True);sys.stdin.read()"
+        p = subprocess.Popen(["/usr/bin/python3", "-I", "-c", code], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        try:
+            p.stdout.readline()
+            self.assertAlmostEqual(self.u.plasma_started(), before, delta=0.5)
+        finally:
+            p.communicate()
+
+
 @unittest.skipUnless(shutil.which("kpackagetool6"), "needs Plasma")
 class Install(unittest.TestCase):
     def test_update_keeps_the_place_in_the_tray(self):

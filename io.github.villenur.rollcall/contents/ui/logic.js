@@ -67,11 +67,17 @@ function summary(row, now, locale) {
     return parts.filter(p => p).join(" · ")
 }
 
-function hover(rows, now, checked, offline) {
+function restartText(widgets) {
+    return widgets.length === 1 ? widgets[0].name + " was updated. Restart Plasma to use the new version."
+        : widgets.length + " widgets were updated. Restart Plasma to use the new versions."
+}
+
+function hover(rows, now, checked, offline, restart) {
     const names = rowsIn(rows, ["waiting"]).map(r => r.name + " " + r.latest)
     const lines = names.slice(0, 6)
     if (names.length > 6) lines.push("and " + (names.length - 6) + " more")
     if (!lines.length) lines.push("All apps are up to date")
+    if (restart.length) lines.push(restartText(restart))
     lines.push(checkedText(now, checked, offline))
     return lines.join("\n")
 }

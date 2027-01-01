@@ -19,6 +19,8 @@ runs in the background between the checks.
   - your own checks, for anything else ([how](#your-own-checks))
 - **Checks by itself** every 30 minutes, or as you choose: from every 5 minutes to once a week, or only when you ask. *Check now* and a middle-click check at once.
 - **Update** one app or all of them, in a terminal window where you see what happens.
+- **Restart Plasma** with a button when a widget was updated, as Plasma runs the old version until then. It can also do that by itself when
+  the last update window is closed (off by default).
 - **Click an app** for what's new, and to skip a version, pause an app for 30 days or go back to an earlier version.
 - **History** of what was updated in the last 120 days. On Arch Linux it has the system packages too, from pacman's log.
 - **Not for system packages:** programs such as [Arch-Update](https://github.com/Antiz96/arch-update) already check and install those well.

@@ -4,6 +4,7 @@
   <group name="General">
     <entry name="everyHours" type="Double"><default>0.5</default></entry>
     <entry name="notify" type="Bool"><default>true</default></entry>
+    <entry name="restartPlasma" type="Bool"><default>false</default></entry>
     <entry name="showTooltip" type="Bool"><default>true</default></entry>
     <entry name="pin" type="Bool"><default>false</default></entry>
   </group>

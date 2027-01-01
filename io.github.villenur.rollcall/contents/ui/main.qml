@@ -27,15 +27,15 @@ PlasmoidItem {
     }
 
     Plasmoid.icon: "system-software-update"
-    // In the tray, "Shown when relevant" hides it while nothing waits.
-    Plasmoid.status: waiting > 0 ? PlasmaCore.Types.ActiveStatus : PlasmaCore.Types.PassiveStatus
+    // In the tray, "Shown when relevant" hides it while there is nothing to do.
+    Plasmoid.status: waiting > 0 || Backend.restart.length ? PlasmaCore.Types.ActiveStatus : PlasmaCore.Types.PassiveStatus
     Plasmoid.contextualActions: [
         PlasmaCore.Action { text: "Check now"; icon.name: "view-refresh"; enabled: !Backend.busy; onTriggered: Backend.check(true) },
         PlasmaCore.Action { text: "History"; icon.name: "view-history"; onTriggered: { root.showHistory(true); root.expanded = true } }
     ]
     hideOnWindowDeactivate: !cfg.pin
     toolTipMainText: cfg.showTooltip ? "Roll Call" : ""
-    toolTipSubText: cfg.showTooltip ? Logic.hover(Backend.rows, Backend.now, Backend.checked, Backend.offline) : ""
+    toolTipSubText: cfg.showTooltip ? Logic.hover(Backend.rows, Backend.now, Backend.checked, Backend.offline, Backend.restart) : ""
     toolTipTextFormat: Text.PlainText
 
     function showHistory(on) {
@@ -126,6 +126,16 @@ PlasmoidItem {
                     C.Label { required property string modelData; text: modelData; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: K.Theme.negativeTextColor; font: K.Theme.smallFont; Layout.fillWidth: true }
                 }
 
+                RowLayout {
+                    visible: Backend.restart.length > 0
+                    spacing: K.Units.smallSpacing
+                    C.Label { text: Logic.restartText(Backend.restart); textFormat: Text.PlainText; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                    C.Button {
+                        text: Backend.restarting || Backend.later.running ? "Restarting…" : "Restart Plasma"
+                        enabled: Backend.windows === 0 && !Backend.restarting && !Backend.later.running
+                        onClicked: Backend.restartPlasma()
+                    }
+                }
                 Section {
                     title: full.waitingRows.length ? "Waiting (" + full.waitingRows.length + ")" : Backend.checked ? "All apps are up to date" : "Press Check now to begin"
                     C.Button {
