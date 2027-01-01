@@ -23,6 +23,7 @@ import fcntl
 import json
 import os
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -605,10 +606,35 @@ def apart(argv):
     return ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--", *argv] if shutil.which("systemd-run") else argv
 
 
+# These give a new window to a copy that is already running, and end at once. Then nobody knows when the window is closed.
+OWN_WINDOW = {"ghostty": ["--gtk-single-instance=false"], "konsole": ["--separate"]}
+
+
+def default_terminal():
+    """The terminal chosen in Plasma's settings (Default Applications). Plasma saves nothing when it is Konsole."""
+    section = ""
+    try:
+        lines = (Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config") / "kdeglobals").read_text(errors="replace").splitlines()
+    except OSError:
+        lines = []
+    for line in lines:
+        if line.startswith("["):
+            section = line
+        elif section == "[General]" and line.startswith("TerminalApplication="):
+            try:
+                argv = shlex.split(line.partition("=")[2])
+            except ValueError:
+                break
+            if argv and shutil.which(argv[0]):
+                return argv
+    return ["konsole"] if shutil.which("konsole") else None
+
+
 def terminal(args):
     inner = [sys.executable, "-I", os.path.abspath(__file__), "in-terminal", *args]
-    if shutil.which("konsole"):
-        argv = ["konsole", "--separate", "-e", *inner]
+    chosen = default_terminal()
+    if chosen:
+        argv = [*chosen, *OWN_WINDOW.get(os.path.basename(chosen[0]), []), "-e", *inner]
     elif shutil.which("xdg-terminal-exec"):
         argv = ["xdg-terminal-exec", *inner]
     else:

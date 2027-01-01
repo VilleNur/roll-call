@@ -8,6 +8,7 @@ import os
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -350,6 +351,34 @@ class Words(Base):
         for bad in ([], ["rm"], ["skip", "x"], ["pause", "x", "0"], ["pause", "x", "9999"], ["terminal", "sh"], ["terminal", "packages"], ["in-terminal", "sh", "x"]):
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(self.u.main(bad), 2, bad)
+
+
+class DefaultTerminal(Base):
+    def test_which_terminal(self):
+        calls = []
+        have = {"konsole", "ghostty", "foot", "xdg-terminal-exec"}
+        settings = self.home / ".config/kdeglobals"
+        settings.parent.mkdir(exist_ok=True)
+        def asked(text):
+            settings.write_text(text)
+            with mock.patch.object(self.u.shutil, "which", lambda c: c if c in have else None), \
+                 mock.patch.object(self.u.subprocess, "run", lambda argv, **_: calls.append(argv) or mock.Mock(returncode=0)), \
+                 contextlib.redirect_stderr(io.StringIO()):
+                code = self.u.terminal(["update", "own:a"])
+            if code:
+                return None
+            argv = calls[-1]
+            self.assertEqual(argv[-3:], ["in-terminal", "update", "own:a"])
+            return argv[:argv.index(sys.executable)]
+        chosen = "[General]\nTerminalApplication={}\n"
+        self.assertEqual(asked(chosen.format("ghostty")), ["ghostty", "--gtk-single-instance=false", "-e"])
+        self.assertEqual(asked(chosen.format("foot --app-id 'my foot'")), ["foot", "--app-id", "my foot", "-e"])
+        for text in ("", "[Other]\nTerminalApplication=ghostty\n", chosen.format("gone"), chosen.format(""), chosen.format("'")):
+            self.assertEqual(asked(text), ["konsole", "--separate", "-e"], text)
+        have.remove("konsole")
+        self.assertEqual(asked(""), ["xdg-terminal-exec"])
+        have.clear()
+        self.assertIsNone(asked(chosen.format("ghostty")))
 
 
 class Restart(Base):

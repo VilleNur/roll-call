@@ -28,7 +28,7 @@ runs in the background between the checks.
 
 ## Install
 
-Needs Plasma 6, Python 3, and Konsole or `xdg-terminal-exec`. Each source is used only if it is there. For Upkeep, turn on **Add the upkeep command** in
+Needs Plasma 6, Python 3, and a terminal: the one chosen in System Settings > Default Applications, otherwise Konsole or `xdg-terminal-exec`. Each source is used only if it is there. For Upkeep, turn on **Add the upkeep command** in
 its settings.
 
 ```sh
