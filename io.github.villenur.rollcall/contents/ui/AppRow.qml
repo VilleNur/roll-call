@@ -28,7 +28,7 @@ ColumnLayout {
             Keys.onSpacePressed: row.toggled()
             Keys.onReturnPressed: row.toggled()
             Accessible.role: Accessible.Button
-            Accessible.name: row.app.name + ", " + Logic.summary(row.app, Backend.now, Qt.locale())
+            Accessible.name: row.app.name + ", " + Logic.summary(row.app, Backend.now)
             Rectangle { anchors.fill: parent; radius: K.Units.cornerRadius; color: K.Theme.textColor; opacity: parent.containsMouse || parent.activeFocus ? 0.08 : 0 }
             ColumnLayout {
                 id: names
@@ -36,7 +36,7 @@ ColumnLayout {
                 spacing: 0
                 C.Label { text: row.app.name; textFormat: Text.PlainText; elide: Text.ElideRight; Layout.fillWidth: true }
                 C.Label {
-                    text: Logic.summary(row.app, Backend.now, Qt.locale())
+                    text: Logic.summary(row.app, Backend.now)
                     visible: text.length > 0
                     textFormat: Text.PlainText; elide: Text.ElideRight; opacity: 0.7
                     font: K.Theme.smallFont

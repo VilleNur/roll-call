@@ -9,7 +9,7 @@ ListView {
     id: list
     property int opened: -1
     clip: true
-    model: Logic.withDays(Backend.history, Backend.now, Qt.locale())
+    model: Logic.withDays(Backend.history, Backend.now)
     spacing: K.Units.smallSpacing
     C.ScrollBar.vertical: C.ScrollBar {}
     C.Label { anchors.centerIn: parent; visible: list.count === 0; text: "No updates yet"; opacity: 0.7 }
@@ -18,6 +18,7 @@ ListView {
         required property var modelData
         required property int index
         readonly property bool more: modelData.lines.length > 0
+        function toggle() { list.opened = list.opened === index ? -1 : index }
         width: list.width - K.Units.gridUnit
         spacing: 0
         C.Label { visible: text.length > 0; text: entry.modelData.dayTitle; font.bold: true; textFormat: Text.PlainText; Layout.topMargin: entry.index ? K.Units.smallSpacing : 0 }
@@ -25,8 +26,16 @@ ListView {
             Layout.fillWidth: true
             implicitHeight: box.implicitHeight
             enabled: entry.more
+            hoverEnabled: true
             cursorShape: entry.more ? Qt.PointingHandCursor : Qt.ArrowCursor
-            onClicked: list.opened = list.opened === entry.index ? -1 : entry.index
+            onClicked: entry.toggle()
+            activeFocusOnTab: entry.more
+            onActiveFocusChanged: if (activeFocus) list.positionViewAtIndex(entry.index, ListView.Contain)
+            Keys.onSpacePressed: entry.toggle()
+            Keys.onReturnPressed: entry.toggle()
+            Accessible.role: entry.more ? Accessible.Button : Accessible.StaticText
+            Accessible.name: entry.modelData.name + ", " + Logic.historyLine(entry.modelData)
+            Rectangle { anchors.fill: parent; radius: K.Units.cornerRadius; color: K.Theme.textColor; opacity: entry.more && (parent.containsMouse || parent.activeFocus) ? 0.08 : 0 }
             RowLayout {
                 id: box
                 width: parent.width

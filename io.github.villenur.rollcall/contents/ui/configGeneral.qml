@@ -25,6 +25,7 @@ KCM.SimpleKCM {
         Item { K.FormData.isSection: true }
         QQC2.CheckBox { id: restartPlasma; text: "Restart Plasma after updating a widget" }
         Hint { text: "When the last update window is closed. The panels go away for a few seconds, and your open apps stay open." }
+        Item { K.FormData.isSection: true }
         QQC2.CheckBox { id: showTooltip; text: "Show a summary when the mouse is over the icon" }
     }
 }

@@ -42,8 +42,8 @@ choose *Configure System Tray* and turn it on under *Entries*.
 To update, run `git pull` and `./install.sh` in the same folder, and restart Plasma. Your settings stay. Don't update it with `kpackagetool6 -u`:
 Plasma then takes it out of the system tray.
 
-Updates open in the terminal chosen in *System Settings > Default Applications*, otherwise in Konsole or with `xdg-terminal-exec`. Ghostty and Konsole
-are tried. GNOME Terminal, Ptyxis, Xfce Terminal and WezTerm are started as their manuals say, and others with `-e`, which most of them take.
+Updates open in the terminal chosen in *System Settings > Default Applications*, otherwise in Konsole or with `xdg-terminal-exec`. It is tested
+with Ghostty and Konsole. GNOME Terminal, Ptyxis, Xfce Terminal and WezTerm are started as their manuals say, and others with `-e`, which most of them take.
 
 ## What it can check
 

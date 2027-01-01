@@ -47,12 +47,14 @@ function size(bytes) {
     return bytes < 1e6 ? Math.max(1, Math.round(bytes / 1e3)) + " kB" : bytes < 1e9 ? Math.round(bytes / 1e6) + " MB" : (bytes / 1e9).toFixed(1) + " GB"
 }
 
-function day(seconds, locale) { return new Date(seconds * 1000).toLocaleDateString(locale, "d MMM yyyy") }
+// In English like the other texts, whatever language the computer writes its dates in.
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+function day(seconds) { const d = new Date(seconds * 1000); return d.getDate() + " " + MONTHS[d.getMonth()] + " " + d.getFullYear() }
 
 function versions(from, to) { return from && to && from !== to ? from + " → " + to : to || from || "" }
 
 // The line under an app's name.
-function summary(row, now, locale) {
+function summary(row, now) {
     if (row.state === "fresh") return row.installed
     const parts = [versions(row.installed, row.latest)]
     if (row.state === "waiting") {
@@ -61,19 +63,19 @@ function summary(row, now, locale) {
         if (t) parts.push("released " + ago(Math.max(0, now - t / 1000)))
         if (row.running) parts.push("running now")
         if (row.status === "manual") parts.push("updated by hand")
-    } else if (row.state === "paused") parts.push("paused until " + day(row.until, locale))
+    } else if (row.state === "paused") parts.push("paused until " + day(row.until))
     else if (row.state === "skipped") parts.push("this version is skipped")
     else if (row.state === "held") parts.push("held back in Upkeep")
     return parts.filter(p => p).join(" · ")
 }
 
 // The title over the list, and the first line of the tooltip when nothing waits.
-function heading(rows, errors, checked) {
+function heading(rows, errors, checked, byItself) {
     const n = rowsIn(rows, ["waiting"]).length
     if (n) return "Waiting (" + n + ")"
-    if (!checked) return "Press Check now to begin"
+    if (!checked) return byItself ? "The first check starts soon" : "Press Check now to begin"
     if (!rows.length) return errors.length ? "The check didn't work" : "No apps to check yet"
-    return rows.every(r => r.state === "fresh") ? "All apps are up to date" : "No updates waiting"
+    return !errors.length && rows.every(r => r.state === "fresh") ? "All apps are up to date" : "No updates waiting"
 }
 
 function restartText(widgets) {
@@ -86,6 +88,8 @@ function hover(rows, errors, now, checked, offline, restart) {
     const lines = names.slice(0, 6)
     if (names.length > 6) lines.push("and " + (names.length - 6) + " more")
     if (!lines.length && checked) lines.push(heading(rows, errors, checked))
+    const failing = rowsIn(rows, ["failing"]).length
+    if (failing) lines.push(plural(failing, "app needs", "apps need") + " a look")
     if (restart.length) lines.push(restartText(restart))
     lines.push(checkedText(now, checked, offline))
     return lines.join("\n")
@@ -99,16 +103,16 @@ function historyLine(a) {
 }
 
 // "Today", "Yesterday" or the date, over the first entry of each day.
-function dayTitle(seconds, now, locale) {
+function dayTitle(seconds, now) {
     const start = t => { const d = new Date(t * 1000); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }
     const days = Math.round((start(now) - start(seconds)) / 86400000)
-    return days === 0 ? "Today" : days === 1 ? "Yesterday" : day(seconds, locale)
+    return days === 0 ? "Today" : days === 1 ? "Yesterday" : day(seconds)
 }
 
-function withDays(entries, now, locale) {
+function withDays(entries, now) {
     let last = ""
     return entries.map(a => {
-        const title = dayTitle(a.at, now, locale), shown = title === last ? "" : title
+        const title = dayTitle(a.at, now), shown = title === last ? "" : title
         last = title
         return Object.assign({}, a, { dayTitle: shown })
     })

@@ -39,6 +39,9 @@ day. Started 2027-01-01.
 | No *Add app* button yet | Upkeep has one. A button here could pass a GitHub link on to `upkeep add`, so that there is still only one list |
 | `install.sh` replaces the files of an installed widget itself | Plasma takes a widget updated with `kpackagetool6 -u` out of the system tray and forgets its settings there. It happened on 2027-01-01. The same as in TodayClasses |
 | `open` uses `plasmawindowed` | Plasma has no way to open a widget in the tray from outside unless it has a keyboard shortcut. The window is a second copy of the widget with settings of its own, so it has no settings button, and the one in the tray reads the saved list again every 5 minutes while something waits. A second start brings the same window back |
+| That window checks only when asked | It can't know what the widget on the panel is set to, and checked every 30 minutes even with *Only when I ask* |
+| Dates are in English, like the other texts | With Finnish dates on an English computer it said "31 tammi 2027" |
+| The options stay as they are (2027-01-01) | Each was tried and none repeats another. Ten times between checks are many, but it is one short menu |
 | Updates run in a terminal window, in a systemd scope of their own | They can ask questions. An update that restarts Plasma would otherwise end itself half way |
 | Own checks are lists of words in a file, not a settings page | No shell to quote for, and they are set once |
 | All names and notes are plain text, notes without pictures and link addresses, links only `https` | They come from strangers. Qt would show HTML in them and fetch its pictures |

@@ -631,6 +631,40 @@ class RunningPlasma(Base):
             p.communicate()
 
 
+@unittest.skipUnless(shutil.which("plasmawindowed") and shutil.which("dbus-run-session"), "needs Plasma")
+class Window(Base):
+    def test_it_checks_only_when_asked(self):
+        """The window opened with `open` has settings of its own, so it must not check by itself. On a panel the same widget does."""
+        self.own()
+        self.program("bar", 'echo x >> "$HOME/$WHERE"; echo 6')
+        running = []
+        for where in ("window", "panel"):
+            data = self.home / where / "data"
+            pkg = data / "plasma/plasmoids" / self.u.WIDGET
+            shutil.copytree(CODE.parents[2], pkg)
+            ui = pkg / "contents/ui"
+            for name, old, new in (("Backend.qml", "interval: 60000", "interval: 800"),
+                                   ("main.qml", 'Qt.application.name === "plasmawindowed"', "true" if where == "window" else "false")):
+                text = (ui / name).read_text()
+                self.assertEqual(text.count(old), 1, old)
+                (ui / name).write_text(text.replace(old, new))
+            env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")} | {
+                "WHERE": "asked-" + where, "ROLLCALL_STATE": str(self.home / where / "state"), "XDG_DATA_HOME": str(data), "XDG_CONFIG_HOME": str(self.home / where / "config"),
+                "XDG_CACHE_HOME": str(self.home / where / "cache"), "QT_QPA_PLATFORM": "offscreen", "QT_QUICK_BACKEND": "software"}
+            running.append(subprocess.Popen(["timeout", "20", "dbus-run-session", "--", "plasmawindowed", self.u.WIDGET], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        try:
+            until = time.time() + 15
+            while not (self.home / "asked-panel").exists() and time.time() < until:
+                time.sleep(0.1)
+            time.sleep(1.5)
+        finally:
+            for p in running:
+                p.terminate()
+                p.wait()
+        self.assertTrue((self.home / "asked-panel").exists(), "on a panel")
+        self.assertFalse((self.home / "asked-window").exists(), "in a window of its own")
+
+
 @unittest.skipUnless(shutil.which("kpackagetool6"), "needs Plasma")
 class Install(unittest.TestCase):
     def test_update_keeps_the_place_in_the_tray(self):

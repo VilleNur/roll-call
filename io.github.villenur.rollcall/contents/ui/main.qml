@@ -17,7 +17,8 @@ PlasmoidItem {
     readonly property bool upright: Plasmoid.formFactor === PlasmaCore.Types.Vertical
     property bool historyOpen: false
 
-    function wish() { Backend.wish(Plasmoid.id, cfg.everyHours, cfg.notify) }
+    // That window checks only when asked: it doesn't know what the widget on the panel is set to.
+    function wish() { Backend.wish(Plasmoid.id, inWindow ? 0 : cfg.everyHours, cfg.notify) }
     Component.onCompleted: wish()
     Component.onDestruction: Backend.wish(Plasmoid.id, -1, false)
     Connections {
@@ -137,7 +138,7 @@ PlasmoidItem {
                     }
                 }
                 Section {
-                    title: Logic.heading(Backend.rows, Backend.errors, Backend.checked)
+                    title: Logic.heading(Backend.rows, Backend.errors, Backend.checked, Backend.everyHours > 0)
                     C.Button {
                         visible: full.ready.length > 1
                         text: "Update all"

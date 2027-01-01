@@ -9,7 +9,7 @@ This is a one-person hobby project, so there is no promised time for an answer. 
 ## What to know about the widget
 
 - **It installs programs, when you press a button.** *Update* runs Upkeep, or the command you wrote, as your own user. Roll Call doesn't check what they
-  install, so add only apps you trust. Checks never install anything.
+  install, so add only apps you trust. Roll Call and Upkeep only look when they check; what your own check commands do is up to you.
 - **Your own checks are commands.** Whoever can change `~/.config/rollcall/sources.json` or a program it names can run programs as you. Don't copy such a
   file from a stranger without reading it.
 - **Git folders:** *Update* runs the newest code from that server.
