@@ -5,7 +5,9 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import socket
+import subprocess
 import tempfile
 import threading
 import time
@@ -348,6 +350,30 @@ class Words(Base):
         for bad in ([], ["rm"], ["skip", "x"], ["pause", "x", "0"], ["pause", "x", "9999"], ["terminal", "sh"], ["terminal", "packages"], ["in-terminal", "sh", "x"]):
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(self.u.main(bad), 2, bad)
+
+
+@unittest.skipUnless(shutil.which("kpackagetool6"), "needs Plasma")
+class Install(unittest.TestCase):
+    def test_update_keeps_the_place_in_the_tray(self):
+        """An update must not go through kpackagetool6, or Plasma takes the widget out of the tray."""
+        root = Path(__file__).resolve().parent.parent
+        with tempfile.TemporaryDirectory() as home:
+            env = {"HOME": home, "PATH": "/usr/bin:/bin", "QT_QPA_PLATFORM": "offscreen", "LANG": "C.UTF-8"}
+            run = lambda path: subprocess.run([root / "install.sh"], env=env | {"PATH": path}, capture_output=True, text=True)
+            first = run("/usr/bin:/bin")
+            self.assertEqual(first.returncode, 0, first.stderr)
+            folder = Path(home, ".local/share/plasma/plasmoids")
+            widget = folder / "io.github.villenur.rollcall"
+            (widget / "contents/gone.qml").write_text("from an older version")
+            fake = Path(home, "fake")
+            fake.mkdir()
+            (fake / "kpackagetool6").write_text("#!/bin/sh\nexit 9\n")
+            (fake / "kpackagetool6").chmod(0o755)
+            second = run(f"{fake}:/usr/bin:/bin")
+            self.assertEqual(second.returncode, 0, second.stderr)
+            names = lambda d: sorted(str(f.relative_to(d)) for f in d.rglob("*") if f.is_file() and "__pycache__" not in f.parts)
+            self.assertEqual(names(widget), names(root / widget.name))
+            self.assertEqual([f.name for f in folder.iterdir()], [widget.name], "nothing is left behind")
 
 
 if __name__ == "__main__":

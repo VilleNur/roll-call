@@ -5,9 +5,15 @@ set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 id=io.github.villenur.rollcall
 find "$id" -name __pycache__ -prune -exec rm -r {} +
-# Asked from another folder: here it would find the folder with the same name instead.
-if (cd / && kpackagetool6 -t Plasma/Applet -s "$id") >/dev/null 2>&1; then
-    kpackagetool6 -t Plasma/Applet -u "./$id"
+widget="${XDG_DATA_HOME:-$HOME/.local/share}/plasma/plasmoids/$id"
+if [[ -f $widget/metadata.json ]]; then
+    # Not with kpackagetool6 -u: Plasma then takes the widget out of the system tray, with its settings.
+    work=$(mktemp -d "${widget%/*}/.rollcall-XXXXXX")
+    trap 'rm -rf "${work:?}"' EXIT
+    cp -R "$id" "$work/new"
+    mv "$widget" "$work/old"
+    mv "$work/new" "$widget" || { mv "$work/old" "$widget"; exit 1; }
+    echo "Updated $widget"
     echo "To use the new version now: systemctl --user restart plasma-plasmashell"
 else
     kpackagetool6 -t Plasma/Applet -i "./$id"
