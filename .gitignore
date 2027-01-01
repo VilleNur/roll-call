@@ -1,0 +1,6 @@
+*.plasmoid
+__pycache__/
+# Notes and settings of one person's own computers
+/PRIVATE.md
+/private/
+/.git-private-history/

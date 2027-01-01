@@ -1,0 +1,42 @@
+# Rebuilding Roll Call
+
+What it is for and why it is made this way. `README.md` says how to use it.
+
+## Goal
+
+One light widget for all update checks that don't belong to the system's package updater, so that Upkeep's window program doesn't have to run all
+day. Started 2027-01-01, for a desktop PC and a laptop.
+
+## Asked for
+
+- Run Upkeep's command, and also be the home of other checks, such as a taskbar built from a Git branch.
+- Checks by hand, an adjustable time between checks, and a history.
+- Light. Nothing that the battery widget (Charge Sheet) or Culprit already does.
+
+## Decisions
+
+| Decision | Why |
+|---|---|
+| Upkeep's command instead of its tray icon | The framework it is built on (Electrobun 2.0.8) wakes the processor about 245 times a second, window closed or not: about 0.25 W on an idle laptop (one test). The command ends after 2 seconds. When Upkeep has a fixed framework, its tray icon is fine again |
+| The widget tells about new versions of Upkeep | Upkeep updates itself only while its window program runs |
+| A Python program that starts, answers and ends | A daemon would be one more thing running. Checking 19 apps takes 1.5 s, showing the saved answers 0.1 s |
+| One timer of 5 minutes, which compares clock times | A long timer stands still while the computer sleeps, so a check could be a night late |
+| No network: nobody is asked | `upkeep check` would note every app as failed |
+| Own skip and pause, not Upkeep's | The same buttons work for every source. Upkeep's pause doesn't quiet an app whose check fails, and its command can't skip a version |
+| An app that can't be checked is not counted on the icon | It is nothing to install, and may last for weeks |
+| System packages are counted by Arch-Update, and only *Check now* asks it to look again | It checks every hour by itself and installs well. Two programs that install packages would be one too many |
+| The icon doesn't count system packages unless asked | Arch-Update has its own icon for them |
+| Updates run in a terminal window, in a systemd scope of their own | They can ask questions. An update that restarts Plasma would otherwise end itself half way |
+| Own checks are lists of words in a file, not a settings page | No shell to quote for, and they are set once |
+| All names and notes are plain text, notes without pictures and link addresses, links only `https` | They come from strangers. Qt would show HTML in them and fetch its pictures |
+
+## Left out
+
+- "Restart needed": Ville's system updater already tells it (2027-01-01).
+- Updates of local AI programs: they have a manager of their own.
+
+## How to test
+
+The commands in `README.md`. They use made-up programs in a made-up home folder: never test *Update* on real apps.
+
+Measured 2027-01-01 with the widget alone: 1 wake-up in 25 s at rest, no measurable processor time.

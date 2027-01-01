@@ -1,0 +1,100 @@
+.pragma library
+
+// How often the widget can check, in hours. 0 = only when asked.
+const INTERVALS = [
+    { hours: 0, text: "Only when I ask" }, { hours: 1, text: "Every hour" }, { hours: 3, text: "Every 3 hours" },
+    { hours: 6, text: "Every 6 hours" }, { hours: 12, text: "Every 12 hours" }, { hours: 24, text: "Once a day" },
+    { hours: 168, text: "Once a week" }
+]
+
+function quoted(arg) { return "'" + String(arg).replace(/'/g, "'\\''") + "'" }
+
+// Of several widgets, the one that wants to check most often decides.
+function shortest(hours) {
+    const wanted = hours.filter(h => h > 0)
+    return wanted.length ? Math.min(...wanted) : 0
+}
+
+// Times in seconds. After a failed try it waits a while, so a computer without a network isn't kept busy.
+function due(now, checked, tried, hours) {
+    if (hours <= 0 || (tried <= now && now - tried < 290)) return false
+    return checked > now + 60 || now - checked >= hours * 3600
+}
+
+function rowsIn(rows, states) { return rows.filter(r => states.indexOf(r.state) >= 0) }
+
+function count(rows, packages, withPackages) {
+    return rowsIn(rows, ["waiting"]).length + (withPackages && packages ? packages.count : 0)
+}
+
+function plural(n, one, many) { return n + " " + (n === 1 ? one : many) }
+
+function ago(seconds) {
+    if (seconds < 60) return "just now"
+    if (seconds < 3600) return Math.floor(seconds / 60) + " min ago"
+    if (seconds < 86400) return Math.floor(seconds / 3600) + " h ago"
+    return plural(Math.floor(seconds / 86400), "day", "days") + " ago"
+}
+
+function checkedText(now, checked, offline) {
+    if (!checked) return offline ? "No network" : "Not checked yet"
+    return (offline ? "No network, checked " : "Checked ") + ago(Math.max(0, now - checked))
+}
+
+function size(bytes) {
+    if (!bytes) return ""
+    return bytes < 1e6 ? Math.max(1, Math.round(bytes / 1e3)) + " kB" : bytes < 1e9 ? Math.round(bytes / 1e6) + " MB" : (bytes / 1e9).toFixed(1) + " GB"
+}
+
+function day(seconds, locale) { return new Date(seconds * 1000).toLocaleDateString(locale, "d MMM yyyy") }
+
+function versions(from, to) { return from && to && from !== to ? from + " → " + to : to || from || "" }
+
+// The line under an app's name.
+function summary(row, now, locale) {
+    if (row.state === "fresh") return row.installed
+    const parts = [versions(row.installed, row.latest)]
+    if (row.state === "waiting") {
+        if (row.size) parts.push(size(row.size))
+        const t = Date.parse(row.published)
+        if (t) parts.push("released " + ago(Math.max(0, now - t / 1000)))
+        if (row.running) parts.push("running now")
+        if (row.status === "manual") parts.push("updated by hand")
+    } else if (row.state === "paused") parts.push("paused until " + day(row.until, locale))
+    else if (row.state === "skipped") parts.push("this version is skipped")
+    else if (row.state === "held") parts.push("held back in Upkeep")
+    return parts.filter(p => p).join(" · ")
+}
+
+function hover(rows, packages, now, checked, offline) {
+    const names = rowsIn(rows, ["waiting"]).map(r => r.name + " " + r.latest)
+    const lines = names.slice(0, 6)
+    if (names.length > 6) lines.push("and " + (names.length - 6) + " more")
+    if (packages && packages.count) lines.push(plural(packages.count, "system package", "system packages"))
+    if (!lines.length) lines.push("Everything is up to date")
+    lines.push(checkedText(now, checked, offline))
+    return lines.join("\n")
+}
+
+const RESULTS = { updated: "", failed: "failed", rolled_back: "didn't start, so the old version was put back", stopped: "stopped", restored: "went back", skipped: "skipped" }
+
+function historyLine(a) {
+    const said = a.result in RESULTS ? RESULTS[a.result] : a.result
+    return [versions(a.from, a.to), said, a.detail].filter(p => p).join(" · ")
+}
+
+// "Today", "Yesterday" or the date, over the first entry of each day.
+function dayTitle(seconds, now, locale) {
+    const start = t => { const d = new Date(t * 1000); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }
+    const days = Math.round((start(now) - start(seconds)) / 86400000)
+    return days === 0 ? "Today" : days === 1 ? "Yesterday" : day(seconds, locale)
+}
+
+function withDays(entries, now, locale) {
+    let last = ""
+    return entries.map(a => {
+        const title = dayTitle(a.at, now, locale), shown = title === last ? "" : title
+        last = title
+        return Object.assign({}, a, { dayTitle: shown })
+    })
+}

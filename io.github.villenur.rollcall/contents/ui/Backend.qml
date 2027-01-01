@@ -1,0 +1,81 @@
+pragma Singleton
+import QtQml
+import org.kde.plasma.plasma5support as P5
+import "logic.js" as Logic
+
+// One for all panels. It starts the helper when something is asked, and a timer looks every five minutes whether a check is due.
+QtObject {
+    id: backend
+    property var rows: []
+    property var packages: null
+    property var errors: []
+    property var history: []
+    property bool loaded: false
+    property bool offline: false
+    property bool busy: false      // checking
+    property int windows: 0        // terminal windows open
+    property double checked: 0
+    property double tried: 0
+    property double now: Date.now() / 1000
+    property string error: ""
+    property var wishes: ({})      // what each widget's settings say
+    readonly property int everyHours: Logic.shortest(Object.values(wishes).map(w => w.hours))
+    readonly property string helper: decodeURIComponent(Qt.resolvedUrl("../code/updates.py").toString().replace(/^file:\/\//, ""))
+    property int seq: 0
+
+    function wish(id, hours, notify) {
+        const w = Object.assign({}, wishes)
+        if (hours < 0) delete w[id]; else w[id] = { hours: hours, notify: notify }
+        wishes = w
+    }
+    function ask(args) {
+        seq += 1
+        exec.connectSource("exec python3 -I " + [helper].concat(args).map(Logic.quoted).join(" ") + " #" + args[0] + ":" + seq)
+    }
+    function show() { now = Date.now() / 1000; ask(["show"]) }
+    // By hand it also has the system's updater look again; by itself that one checks on its own.
+    function check(byHand) {
+        if (busy) return
+        busy = true
+        tried = Date.now() / 1000
+        ask(["check"].concat(byHand ? ["--packages"] : Object.values(wishes).some(w => w.notify) ? ["--notify"] : []))
+    }
+    function window(args) { windows += 1; ask(["terminal"].concat(args)) }
+    function tick() {
+        now = Date.now() / 1000
+        if (loaded && Logic.due(now, checked, tried, everyHours)) check(false)
+    }
+
+    property P5.DataSource exec: P5.DataSource {
+        engine: "executable"
+        onNewData: (source, data) => {
+            disconnectSource(source)
+            const what = source.slice(source.lastIndexOf("#") + 1).split(":")[0]
+            const failed = data["exit code"] !== 0
+            backend.now = Date.now() / 1000
+            if (what === "check") backend.busy = false
+            if (what === "terminal") {
+                backend.windows -= 1
+                backend.error = failed ? (data.stderr || "").trim() : ""
+                backend.show()
+                return
+            }
+            if (failed) {
+                backend.error = (data.stderr || "").trim().split("\n").pop() || "The helper program didn't start. Is Python 3 installed?"
+                return
+            }
+            if (what === "open-upkeep") return
+            let d
+            try { d = JSON.parse(data.stdout) } catch (e) { backend.error = "The helper's answer could not be read."; return }
+            backend.error = ""
+            if (what === "history") { backend.history = d; return }
+            backend.rows = d.rows; backend.packages = d.packages; backend.errors = d.errors
+            backend.checked = d.checked; backend.offline = d.offline
+            backend.loaded = true
+        }
+    }
+    property Timer clock: Timer { interval: 300000; repeat: true; running: backend.everyHours > 0; onTriggered: backend.tick() }
+    // After login the network needs a moment, and other programs come first.
+    property Timer first: Timer { interval: 60000; running: true; onTriggered: backend.tick() }
+    Component.onCompleted: show()
+}
