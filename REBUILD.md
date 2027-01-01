@@ -30,6 +30,16 @@ day. Started 2027-01-01, for a desktop PC and a laptop.
 | Own checks are lists of words in a file, not a settings page | No shell to quote for, and they are set once |
 | All names and notes are plain text, notes without pictures and link addresses, links only `https` | They come from strangers. Qt would show HTML in them and fetch its pictures |
 
+## Compared
+
+[Apdatifier](https://github.com/exequtic/apdatifier) 2.10.0, read and not installed (2027-01-01): a maintained widget (MIT, since 2023) for pacman, AUR,
+Flatpak, widgets from KDE's store, firmware and news. Good as the only updater of an Arch computer. Not a replacement for this widget:
+
+- No Upkeep, and no way to add own checks.
+- Everything else it does, Arch-Update and fwupd do here already, so it would count the same packages twice.
+- Its check of store widgets goes by name and downloads the store's whole list each time (1,713 items, 18 requests, 7.9 MB). A widget built from a Git branch
+  would be offered the store's version once that has a higher number.
+
 ## Left out
 
 - "Restart needed": Ville's system updater already tells it (2027-01-01).
