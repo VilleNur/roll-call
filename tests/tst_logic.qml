@@ -23,7 +23,7 @@ TestCase {
     function test_restartText() {
         compare(Logic.restartText([{ name: "Clock" }]), "Clock was updated. Restart Plasma to use the new version.")
         compare(Logic.restartText([{ name: "Clock" }, { name: "Note" }]), "2 widgets were updated. Restart Plasma to use the new versions.")
-        compare(Logic.hover([], 100, 90, false, [{ name: "Clock" }]).split("\n")[1], Logic.restartText([{ name: "Clock" }]))
+        compare(Logic.hover([], [], 100, 90, false, [{ name: "Clock" }]).split("\n")[1], Logic.restartText([{ name: "Clock" }]))
     }
     function test_intervalIndex() {
         for (const i of Logic.INTERVALS) compare(Logic.INTERVALS[Logic.intervalIndex(Number(i.hours.toFixed(4)))].text, i.text)
@@ -42,9 +42,20 @@ TestCase {
         compare(Logic.summary(row({ installed: "", status: "manual" }), 0, fi), "1.1 · updated by hand")
     }
     function test_hover() {
-        compare(Logic.hover([], 100, 90, false, []), "All apps are up to date\nChecked just now")
-        compare(Logic.hover([row({}), row({ state: "skipped" })], 100, 90, false, []), "App 1.1\nChecked just now")
-        compare(Logic.hover([1, 2, 3, 4, 5, 6, 7, 8].map(() => row({})), 100, 90, false, []).split("\n")[6], "and 2 more")
+        compare(Logic.hover([row({ state: "fresh" })], [], 100, 90, false, []), "All apps are up to date\nChecked just now")
+        compare(Logic.hover([], [], 100, 0, false, []), "Not checked yet")
+        compare(Logic.hover([row({}), row({ state: "skipped" })], [], 100, 90, false, []), "App 1.1\nChecked just now")
+        compare(Logic.hover([1, 2, 3, 4, 5, 6, 7, 8].map(() => row({})), [], 100, 90, false, []).split("\n")[6], "and 2 more")
+    }
+    function test_heading() {
+        const fresh = row({ state: "fresh" })
+        compare(Logic.heading([row({}), fresh], [], 9), "Waiting (1)")
+        compare(Logic.heading([fresh], [], 9), "All apps are up to date")
+        compare(Logic.heading([fresh, row({ state: "failing" })], [], 9), "No updates waiting")
+        compare(Logic.heading([fresh, row({ state: "skipped" })], [], 9), "No updates waiting")
+        compare(Logic.heading([], [], 9), "No apps to check yet")
+        compare(Logic.heading([], [{ name: "Upkeep", why: "x" }], 9), "The check didn't work")
+        compare(Logic.heading([], [], 0), "Press Check now to begin")
     }
     function test_history() {
         const now = new Date(2026, 3, 12, 10).getTime() / 1000

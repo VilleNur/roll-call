@@ -28,7 +28,7 @@ ColumnLayout {
             Keys.onSpacePressed: row.toggled()
             Keys.onReturnPressed: row.toggled()
             Accessible.role: Accessible.Button
-            Accessible.name: row.app.name
+            Accessible.name: row.app.name + ", " + Logic.summary(row.app, Backend.now, Qt.locale())
             Rectangle { anchors.fill: parent; radius: K.Units.cornerRadius; color: K.Theme.textColor; opacity: parent.containsMouse || parent.activeFocus ? 0.08 : 0 }
             ColumnLayout {
                 id: names

@@ -14,6 +14,7 @@ It runs when the widget asks and then ends. Nothing stays in the background.
                             put an earlier version back, in a terminal window
   open-upkeep               open Upkeep's window
   restart-plasma            restart Plasma, so that updated widgets are used
+  try [ID]                  say in words what your own checks give; installs nothing
 
 For other programs, such as a key on a Stream Deck:
   waiting                   the updates to show, in the form of `upkeep status --json`; no network
@@ -42,6 +43,7 @@ UPKEEP_APP = HOME / ".local/share/dev.afk.upkeep/stable"
 UPKEEP_RELEASE = os.environ.get("ROLLCALL_UPKEEP_RELEASE") or "https://api.github.com/repos/lcestou/upkeep/releases/latest"
 ONLINE = os.environ.get("ROLLCALL_ONLINE") or "api.github.com:443"
 NOTES_MAX = 6000
+WINDOW_WAIT = 15  # seconds for a terminal window to open
 HISTORY_DAYS = 120
 UPKEEP = "upkeep:"
 WIDGET = "io.github.villenur.rollcall"
@@ -211,10 +213,18 @@ def sources():
         return []
     except (OSError, ValueError) as e:
         raise RuntimeError(f"{CONFIG.name} could not be read: {one_line(e)}") from None
+    apps = d.get("apps") if isinstance(d, dict) else None
+    if not isinstance(apps, list):
+        raise RuntimeError(f'{CONFIG.name} needs a list called "apps"')
     good = []
-    for s in d.get("apps", []) if isinstance(d, dict) else []:
-        if not isinstance(s, dict) or not re.fullmatch(r"[a-z0-9-]+", str(s.get("id", ""))) or not command(s, "check"):
-            raise RuntimeError(f"{CONFIG.name}: every app needs an id (a-z, 0-9, -) and a check command")
+    for n, s in enumerate(apps, 1):
+        name = s.get("id") if isinstance(s, dict) else None
+        if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9-]+", name):
+            raise RuntimeError(f"{CONFIG.name}: app {n} needs an id of small letters, numbers and -")
+        if name in (g["id"] for g in good):
+            raise RuntimeError(f"{CONFIG.name}: two apps have the id {name}")
+        if bool(command(s, "check")) == bool(folder(s)):
+            raise RuntimeError(f'{CONFIG.name}: {name} needs either "check", a list of words, or "git", a folder')
         good.append(s)
     return good
 
@@ -226,9 +236,49 @@ def command(source, what):
     return [os.path.expanduser(x) for x in c]
 
 
+def folder(s):
+    return os.path.expanduser(s["git"]) if isinstance(s.get("git"), str) and s["git"] else ""
+
+
+def git(s, *args, timeout=30):
+    """Never asks for a password: a window for it would come up at every check."""
+    quiet = {"GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "", "SSH_ASKPASS_REQUIRE": "never", "LC_ALL": "C"}
+    code, out, err = run(["git", "-C", folder(s), *args], timeout, quiet)
+    return code, out.strip(), err
+
+
+def check_git(s):
+    """A cloned folder, compared with the branch it follows. Answers as an own check does."""
+    if not os.path.isdir(folder(s)):
+        return 1, "", f"The folder {s['git']} was not found."
+    code, _, err = git(s, "rev-parse", "--git-dir")
+    if code:
+        return 1, "", f"{s['git']} is not a Git folder." if "not a git repository" in err else f"Git: {err}"
+    if git(s, "rev-parse", "--verify", "-q", "@{upstream}")[0]:
+        return 1, "", f"{s['git']} is not on a branch that follows one on a server."
+    code, _, err = git(s, "fetch", "-q", timeout=120)
+    if code:
+        return 1, "", err or "Git could not reach the server."
+    code, out, err = git(s, "rev-list", "--left-right", "--count", "HEAD...@{upstream}")
+    names = [git(s, "describe", "--tags", "--always", c)[1] for c in ("HEAD", "@{upstream}")]
+    if code or not all(names):
+        return 1, "", err or "Git gave no version."
+    own, new = map(int, out.split())
+    if own and new:
+        return 1, "", f"{s['git']} has commits that its server doesn't have, so it can't be updated from here."
+    return (10, " -> ".join(names), "") if new else (0, names[0], "")
+
+
+def run_check(s):
+    return check_git(s) if folder(s) else run(command(s, "check"), 180)
+
+
 def ask_own(s):
+    return own_row(s, *run_check(s))
+
+
+def own_row(s, code, out, err):
     """Exit code 10 and "old -> new" mean an update, 0 means none. Anything else is a failed check."""
-    code, out, err = run(command(s, "check"), 180)
     last = one_line(out.strip().splitlines()[-1] if out.strip() else "")
     row = {"id": "own:" + s["id"], "name": one_line(s.get("name") or s["id"], 80), "by": "own", "installed": "", "latest": "",
            "status": "fresh", "detail": "", "notes": "", "url": web(s.get("url")), "published": "", "size": 0, "running": False,
@@ -239,14 +289,57 @@ def ask_own(s):
         row["detail"] = one_line(s.get("note"))
         if command(s, "notes"):
             row["notes"] = tidy(run(command(s, "notes"), 30, {"OLD": row["installed"], "NEW": row["latest"]})[1])
+        elif folder(s):
+            row["notes"] = tidy(git(s, "log", "--format=- %s", "HEAD..@{upstream}")[1])
     elif code == 0:
-        row["installed"] = row["latest"] = last.split(" ")[0] if re.search(r"\d", last.split(" ")[0]) else ""
+        first = last.split(" ")[0]
+        row["installed"] = row["latest"] = first if folder(s) or re.search(r"\d", first) else ""
     else:
         row["status"] = "failing"
-        row["detail"] = one_line(err.splitlines()[-1] if err else last) or f"The check stopped with code {code}."
+        row["detail"] = 'The check ended with code 10, but its last line isn\'t "old -> new".' if code == 10 else \
+            one_line(err.splitlines()[-1] if err else last) or f"The check stopped with code {code}."
     if command(s, "back") and ("previous" not in s or Path(os.path.expanduser(str(s["previous"]))).exists()):
         row["back"] = [""]
     return row
+
+
+def try_out(name=""):
+    """Says in words what own checks give now. It installs nothing, and the widget's list stays as it is."""
+    found = [s for s in sources() if name in ("", s["id"])]
+    if not found:
+        print(f"{CONFIG} has no app with the id {name}." if name else f"There are no own checks in {CONFIG}.")
+        return 1
+    bad = 0
+    for s in found:
+        code, out, err = run_check(s)
+        row = own_row(s, code, out, err)
+        line = lambda label, text: print(f"  {label + ':':<12}{text}")
+        print(f"\n{row['name']} ({s['id']})")
+        line("Git folder", s["git"]) if folder(s) else line("Check", f"{shlex.join(command(s, 'check'))}, ended with code {code}")
+        if row["status"] == "failing":
+            bad = 1
+            line("Result", "the check failed: " + row["detail"])
+            if not folder(s):
+                line("It needs", 'code 10 and the last line "old -> new" for an update, or code 0 and the version for none')
+        elif row["status"] == "fresh":
+            line("Result", "up to date, " + (row["installed"] or "but the last line doesn't begin with a version, so none is shown"))
+        else:
+            line("Result", f"an update is waiting, {row['installed']} -> {row['latest']}")
+        for what in ("update", "back", "notes"):
+            argv = command(s, what)
+            if argv:
+                there = shutil.which(os.path.join(folder(s), argv[0]) if "/" in argv[0] else argv[0])
+                bad |= not there
+                line(what.capitalize(), shlex.join(argv) + ("" if there else f"   ({argv[0]} was not found, or can't be run)"))
+            elif what in s:
+                bad = 1
+                line(what.capitalize(), 'not used: it must be a list of words, such as ["my-app", "update"]')
+            elif what == "update":
+                line("Update", "none, so it is listed as updated by hand")
+        if row["notes"]:
+            line("What's new", "")
+            print("\n".join("    " + t for t in row["notes"].splitlines()[:12]))
+    return int(bad)
 
 
 def check(notify=False):
@@ -407,10 +500,11 @@ def outdated(used, seen, started):
     if not started:
         return found, seen
     for name in sorted(used):
-        folder = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share") / "plasma/plasmoids" / name
+        place = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share") / "plasma/plasmoids" / name
         try:
-            at = max(int(os.stat(os.path.join(d, f)).st_ctime_ns) for d, _, files in os.walk(folder) if not d.endswith("__pycache__") for f in files)
-            about = json.loads((folder / "metadata.json").read_text())["KPlugin"]
+            # The folder's own time too: going back puts a folder with old files in its place.
+            at = max([place.stat().st_ctime_ns] + [os.stat(os.path.join(d, f)).st_ctime_ns for d, _, files in os.walk(place) if not d.endswith("__pycache__") for f in files])
+            about = json.loads((place / "metadata.json").read_text())["KPlugin"]
         except (OSError, ValueError, KeyError, TypeError):
             continue
         now[name] = at if at / 1e9 <= started else seen.get(name, at)
@@ -526,11 +620,18 @@ def do_own(row, what):
     if not argv:
         print(f"{row['name']} has no command for this in {CONFIG}.")
         return 1
+    old = ""
+    if folder(s) and what == "update":
+        old = git(s, "rev-parse", "HEAD")[1]
+        code = subprocess.run(["git", "-C", folder(s), "merge", "--ff-only", "-q", "@{upstream}"]).returncode
     try:
-        code = subprocess.run(argv).returncode
+        # ROLLCALL tells the command that the widget takes care of restarting Plasma.
+        code = code if old and code else subprocess.run(argv, cwd=folder(s) or None, env={**os.environ, "ROLLCALL": "1"}).returncode
     except OSError as e:
         print(f"Could not start {argv[0]}: {e.strerror}")
-        return 1
+        code = 1
+    if old and code:  # not installed, so the folder must not say that it is; changes of one's own stay
+        git(s, "reset", "-q", "--keep", old)
     new = ask_own(s)
     before, after = row["installed"], new["installed"]
     if code:
@@ -606,8 +707,9 @@ def apart(argv):
     return ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--", *argv] if shutil.which("systemd-run") else argv
 
 
-# These give a new window to a copy that is already running, and end at once. Then nobody knows when the window is closed.
-OWN_WINDOW = {"ghostty": ["--gtk-single-instance=false"], "konsole": ["--separate"]}
+# What comes before the command. Most terminals take -e. The options for Ghostty and Konsole give the window a copy of its own.
+TERMINALS = {"ghostty": ["--gtk-single-instance=false", "-e"], "konsole": ["--separate", "-e"], "gnome-terminal": ["--"],
+             "ptyxis": ["--"], "xfce4-terminal": ["-x"], "wezterm": ["start", "--"]}
 
 
 def default_terminal():
@@ -631,19 +733,55 @@ def default_terminal():
 
 
 def terminal(args):
-    inner = [sys.executable, "-I", os.path.abspath(__file__), "in-terminal", *args]
+    """Opens the window, and ends when it is closed."""
+    STATE.mkdir(parents=True, exist_ok=True)
+    for old in STATE.glob("window.*"):  # left by a helper that was ended, such as by a restart of Plasma
+        if not os.path.exists("/proc/" + old.name.removeprefix("window.")):
+            old.unlink(missing_ok=True)
+    mark = STATE / f"window.{os.getpid()}"
+    inner = [sys.executable, "-I", os.path.abspath(__file__), "in-terminal", mark.name, *args]
     chosen = default_terminal()
     if chosen:
-        argv = [*chosen, *OWN_WINDOW.get(os.path.basename(chosen[0]), []), "-e", *inner]
+        before = TERMINALS.get(os.path.basename(chosen[0]), ["-e"])
+        argv = [*chosen, *(a for a in before if a != "start" or a not in chosen), *inner]  # WezTerm's setting may have it already
     elif shutil.which("xdg-terminal-exec"):
         argv = ["xdg-terminal-exec", *inner]
     else:
         print("No terminal window was found. Install Konsole or xdg-terminal-exec.", file=sys.stderr)
         return 1
-    return subprocess.run(apart(argv), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+    try:
+        mark.write_text("")
+        code = subprocess.run(apart(argv), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+        if was_open(mark, WINDOW_WAIT if code == 0 else 0):
+            return 0
+    except OSError:
+        pass
+    finally:
+        mark.unlink(missing_ok=True)
+    print(f"{os.path.basename(argv[0])} didn't open a window for this. You can choose another terminal in System Settings > Default Applications.", file=sys.stderr)
+    return 1
 
 
-def in_terminal(args):
+def was_open(mark, seconds):
+    """Waits until the window is closed. Some terminals give it to a copy that is already running, and end at once."""
+    until = time.monotonic() + seconds
+    while not mark.read_text():
+        if time.monotonic() >= until:
+            return False
+        time.sleep(0.1)
+    with open(mark) as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+    return True
+
+
+def in_terminal(mark, args):
+    try:
+        held = open(STATE / os.path.basename(mark), "r+")  # locked for as long as this runs
+        fcntl.flock(held, fcntl.LOCK_EX)
+        held.write("open")
+        held.flush()
+    except OSError:
+        pass
     try:
         code = update(args[1:]) if args[0] == "update" else back(*args[1:3])
     except KeyboardInterrupt:
@@ -678,12 +816,18 @@ def main(argv):
         out = history()
     elif what == "terminal" and args and args[0] in ("update", "back"):
         return terminal(args)
-    elif what == "in-terminal" and len(args) >= 2 and args[0] in ("update", "back"):
-        return in_terminal(args)
+    elif what == "in-terminal" and len(args) >= 3 and args[1] in ("update", "back"):
+        return in_terminal(args[0], args[1:])
     elif what == "open-upkeep":
         return open_upkeep()
     elif what == "restart-plasma":
         return restart_plasma()
+    elif what == "try" and len(args) < 2:
+        try:
+            return try_out(*args)
+        except RuntimeError as e:
+            print(e)
+            return 1
     elif what == "waiting":
         out = waiting()
     elif what == "open":

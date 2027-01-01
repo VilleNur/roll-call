@@ -59,6 +59,7 @@ class Base(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("updates", CODE)
         self.u = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.u)
+        self.u.WINDOW_WAIT = 0.3
         self.program("notify-send", f'printf "%s\\n" "$@" >> {self.home}/notes')
 
     def program(self, name, body):
@@ -79,6 +80,11 @@ class Base(unittest.TestCase):
 
     def own(self, **more):
         (self.home / "sources.json").write_text(json.dumps({"apps": [{"id": "bar", "name": "Task bar", "check": ["bar", "check"], **more}]}))
+
+    def quietly(self, fn, *a):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            code = fn(*a)
+        return code, out.getvalue()
 
     def states(self, d=None):
         return {r["id"]: r["state"] for r in (d or self.u.show())["rows"]}
@@ -253,11 +259,6 @@ class Doing(Base):
         super().setUp()
         Release.tag = "v0.1.0"
 
-    def quietly(self, fn, *a):
-        with contextlib.redirect_stdout(io.StringIO()) as out:
-            code = fn(*a)
-        return code, out.getvalue()
-
     def test_update_gives_upkeep_only_what_is_ready(self):
         self.upkeep([app("one", "1", "2", "ready"), app("two", "1", "1", "fresh"), app("three", "1", "2", "ready")])
         self.u.check()
@@ -296,11 +297,17 @@ class Doing(Base):
 
 
 class Terminal(Base):
+    def opened(self, argv):
+        """What a terminal does: the command in the window says that it is open."""
+        if "in-terminal" in argv:
+            (self.u.STATE / argv[argv.index("in-terminal") + 1]).write_text("open")
+        return mock.Mock(returncode=0)
+
     def test_window_gets_the_command_as_a_list(self):
         calls = []
         have = {"konsole", "systemd-run"}
         with mock.patch.object(self.u.shutil, "which", lambda n: n if n in have else None), \
-                mock.patch.object(self.u.subprocess, "run", lambda a, **_: calls.append(a) or mock.Mock(returncode=0)), \
+                mock.patch.object(self.u.subprocess, "run", lambda a, **_: calls.append(a) or self.opened(a)), \
                 contextlib.redirect_stderr(io.StringIO()):
             self.u.main(["terminal", "update", "upkeep:a b", "own:$(x)"])
             have.discard("systemd-run")
@@ -308,15 +315,145 @@ class Terminal(Base):
             have.discard("konsole")
             self.assertEqual(self.u.main(["terminal", "back", "own:a"]), 1)
         self.assertEqual(calls[0][:6], ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--"])
-        self.assertEqual(calls[0][-4:], ["in-terminal", "update", "upkeep:a b", "own:$(x)"])
-        self.assertEqual((calls[1][:3], calls[1][-3:]), (["konsole", "--separate", "-e"], ["in-terminal", "back", "own:a"]))
+        self.assertEqual((calls[0][-5], calls[0][-3:]), ("in-terminal", ["update", "upkeep:a b", "own:$(x)"]))
+        self.assertEqual((calls[1][:3], calls[1][-2:]), (["konsole", "--separate", "-e"], ["back", "own:a"]))
 
     def test_an_error_stays_readable(self):
         with mock.patch.object(self.u, "update", side_effect=RuntimeError("boom")), mock.patch("builtins.input") as wait, \
                 contextlib.redirect_stdout(io.StringIO()) as out:
-            self.assertEqual(self.u.in_terminal(["update", "x"]), 1)
+            self.assertEqual(self.u.in_terminal("window.1", ["update", "x"]), 1)
         self.assertIn("boom", out.getvalue())
         self.assertIn("Not everything worked", wait.call_args[0][0])
+
+    def test_a_terminal_that_ends_at_once(self):
+        """It gave the window to a copy that was already running. The list must not be read before that window is closed."""
+        self.program("systemd-run", 'while [ "$1" != -- ]; do shift; done; shift; exec "$@"')
+        self.program("konsole", 'shift 2; "$@" </dev/null >/dev/null 2>&1 &')
+        self.program("bar", f'[ "$1" = update ] && sleep 0.5 && touch {self.home}/new && exit 0\n[ -e {self.home}/new ] && {{ echo 6; exit 0; }}\necho "5 -> 6"; exit 10')
+        self.own(update=["bar", "update"])
+        self.u.check()
+        self.u.WINDOW_WAIT = 10
+        (self.u.STATE / "window.99999999").touch()
+        self.assertEqual(self.u.terminal(["update", "own:bar"]), 0)
+        self.assertEqual(self.states()["own:bar"], "fresh")
+        self.assertEqual(list(self.u.STATE.glob("window.*")), [])
+
+    def test_no_window(self):
+        self.program("systemd-run", 'while [ "$1" != -- ]; do shift; done; shift; exec "$@"')
+        for code in (0, 1):
+            self.program("konsole", f"exit {code}")
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(self.u.terminal(["update", "own:bar"]), 1)
+            self.assertIn("konsole didn't open a window", err.getvalue())
+
+
+class Git(Base):
+    def setUp(self):
+        super().setUp()
+        p = mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", **{f"GIT_{w}_{k}": "a@b.c" for w in ("AUTHOR", "COMMITTER") for k in ("NAME", "EMAIL")}})
+        p.start()
+        self.addCleanup(p.stop)
+        self.git("init", "-q", "-b", "main", "server")
+        self.commit("server", "First")
+        self.git("-C", "server", "tag", "v1.0")
+        self.git("clone", "-q", "server", "copy")
+        self.program("put", f'echo "$ROLLCALL $(cat app)" >> {self.home}/put; [ ! -e {self.home}/broken ]')
+        self.follow()
+
+    def git(self, *args):
+        return subprocess.run(["git", *args], cwd=self.home, check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(self, where, text):
+        (self.home / where / "app").write_text(text)
+        self.git("-C", where, "add", "app")
+        self.git("-C", where, "commit", "-qm", text)
+
+    def follow(self, **more):
+        (self.home / "sources.json").write_text(json.dumps({"apps": [{"id": "it", "name": "It", "git": "~/copy", "update": ["put"], **more}]}))
+
+    def row(self):
+        return next(r for r in self.u.check()["rows"] if r["id"] == "own:it")
+
+    def test_an_update(self):
+        r = self.row()
+        self.assertEqual((r["status"], r["installed"]), ("fresh", "v1.0"))
+        self.commit("server", "Second")
+        self.commit("server", "Third")
+        r = self.row()
+        self.assertEqual((r["status"], r["installed"], r["notes"]), ("ready", "v1.0", "• Third\n• Second"))
+        self.assertRegex(r["latest"], r"^v1\.0-2-g[0-9a-f]+$")
+        self.assertEqual((self.home / "copy/app").read_text(), "First", "a check changes nothing")
+        self.assertEqual(self.quietly(self.u.update, ["own:it"])[0], 0)
+        self.assertEqual((self.home / "put").read_text(), "1 Third\n", "the new files, in their folder, told who started it")
+        self.assertEqual((self.states()["own:it"], self.u.history()[0]["to"]), ("fresh", r["latest"]))
+
+    def test_an_install_that_fails_is_offered_again(self):
+        self.commit("server", "Second")
+        (self.home / "broken").touch()
+        self.row()
+        self.assertEqual(self.quietly(self.u.update, ["own:it"])[0], 1)
+        self.assertEqual(((self.home / "copy/app").read_text(), self.states()["own:it"]), ("First", "waiting"))
+        (self.home / "broken").unlink()
+        self.assertEqual(self.quietly(self.u.update, ["own:it"])[0], 0)
+        self.assertEqual(self.states()["own:it"], "fresh")
+
+    def test_changes_of_ones_own_stay(self):
+        self.commit("server", "Second")
+        (self.home / "copy/app").write_text("Mine")
+        self.row()
+        self.assertNotEqual(self.quietly(self.u.update, ["own:it"])[0], 0)
+        self.assertEqual((self.home / "copy/app").read_text(), "Mine")
+        self.assertFalse((self.home / "put").exists())
+        self.commit("copy", "Mine")
+        r = self.row()
+        self.assertEqual((r["status"], r["detail"].startswith("The latest check failed: ~/copy has commits")), ("ready", True))
+
+    def test_what_can_be_wrong(self):
+        (self.home / "plain").mkdir()
+        for folder, text in (("~/gone", "was not found"), ("~/plain", "is not a Git folder"), ("~/server", "not on a branch that follows")):
+            self.follow(git=folder)
+            (self.home / "state/state.json").unlink(missing_ok=True)
+            self.assertIn(text, self.row()["detail"])
+
+    def test_it_never_asks_for_a_password(self):
+        seen = []
+        with mock.patch.object(self.u.subprocess, "run", lambda argv, **k: seen.append(k) or mock.Mock(returncode=0, stdout="", stderr="")):
+            self.u.git({"git": "~/copy"}, "fetch")
+        self.assertEqual([seen[0]["env"][k] for k in ("GIT_TERMINAL_PROMPT", "GIT_ASKPASS", "SSH_ASKPASS_REQUIRE")], ["0", "", "never"])
+
+
+class Trying(Base):
+    def tried(self, *args):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            return self.u.main(["try", *args]), out.getvalue()
+
+    def test_in_words(self):
+        self.program("bar", 'echo "5 -> 6"; exit 10')
+        self.own(update=["bar", "update"], back=["gone"], notes="text")
+        code, out = self.tried()
+        self.assertEqual(code, 1)
+        for text in ("Task bar (bar)", "ended with code 10", "an update is waiting, 5 -> 6", "gone was not found", "must be a list of words"):
+            self.assertIn(text, out)
+        self.assertFalse((self.home / "state").exists(), "it only looks")
+        self.own()
+        self.assertEqual(self.tried("bar")[0], 0)
+        self.assertIn("no app with the id foo", self.tried("foo")[1])
+
+    def test_common_mistakes(self):
+        self.own()
+        for body, text in (('echo 6; exit 10', "isn't \"old -> new\""), ('echo "up to date"', "doesn't begin with a version"), ('echo no >&2; exit 1', "the check failed: no")):
+            self.program("bar", body)
+            self.assertIn(text, self.tried("bar")[1])
+
+    def test_a_wrong_file(self):
+        for text, why in (("{", "could not be read"), ("[]", "needs a list"), ('{"apps": 1}', "needs a list"), ('{"apps": [1]}', "app 1 needs an id"),
+                          ('{"apps": [{"id": "A b", "check": ["x"]}]}', "app 1 needs an id"), ('{"apps": [{"id": "a", "check": "x y"}]}', "a needs either"),
+                          ('{"apps": [{"id": "a", "check": ["x"], "git": "~/a"}]}', "a needs either"),
+                          ('{"apps": [{"id": "a", "check": ["x"]}, {"id": "a", "check": ["x"]}]}', "two apps have the id a")):
+            (self.home / "sources.json").write_text(text)
+            code, out = self.tried()
+            self.assertEqual((code, why in out), (1, True), out)
+            self.assertTrue(any(why in e["why"] for e in self.u.check()["errors"]), text)
 
 
 class History(Base):
@@ -348,31 +485,36 @@ class Words(Base):
         self.assertEqual([self.u.web(x) for x in ("https://a.b/c", "http://a.b", "file:///etc", "https://a b", None)], ["https://a.b/c", "", "", "", ""])
 
     def test_commands(self):
-        for bad in ([], ["rm"], ["skip", "x"], ["pause", "x", "0"], ["pause", "x", "9999"], ["terminal", "sh"], ["terminal", "packages"], ["in-terminal", "sh", "x"]):
+        for bad in ([], ["rm"], ["skip", "x"], ["pause", "x", "0"], ["pause", "x", "9999"], ["terminal", "sh"], ["terminal", "packages"], ["in-terminal", "window.1", "sh", "x"]):
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(self.u.main(bad), 2, bad)
 
 
 class DefaultTerminal(Base):
+    opened = Terminal.opened
+
     def test_which_terminal(self):
         calls = []
-        have = {"konsole", "ghostty", "foot", "xdg-terminal-exec"}
+        have = {"konsole", "ghostty", "foot", "gnome-terminal", "xfce4-terminal", "ptyxis", "wezterm", "xdg-terminal-exec"}
         settings = self.home / ".config/kdeglobals"
         settings.parent.mkdir(exist_ok=True)
         def asked(text):
             settings.write_text(text)
             with mock.patch.object(self.u.shutil, "which", lambda c: c if c in have else None), \
-                 mock.patch.object(self.u.subprocess, "run", lambda argv, **_: calls.append(argv) or mock.Mock(returncode=0)), \
+                 mock.patch.object(self.u.subprocess, "run", lambda argv, **_: calls.append(argv) or self.opened(argv)), \
                  contextlib.redirect_stderr(io.StringIO()):
                 code = self.u.terminal(["update", "own:a"])
             if code:
                 return None
             argv = calls[-1]
-            self.assertEqual(argv[-3:], ["in-terminal", "update", "own:a"])
+            self.assertEqual((argv[-4], argv[-2:]), ("in-terminal", ["update", "own:a"]))
             return argv[:argv.index(sys.executable)]
         chosen = "[General]\nTerminalApplication={}\n"
         self.assertEqual(asked(chosen.format("ghostty")), ["ghostty", "--gtk-single-instance=false", "-e"])
         self.assertEqual(asked(chosen.format("foot --app-id 'my foot'")), ["foot", "--app-id", "my foot", "-e"])
+        for name, before in (("gnome-terminal", ["--"]), ("ptyxis", ["--"]), ("xfce4-terminal", ["-x"]), ("wezterm", ["start", "--"])):
+            self.assertEqual(asked(chosen.format(name)), [name, *before])
+        self.assertEqual(asked(chosen.format("wezterm start --cwd .")), ["wezterm", "start", "--cwd", ".", "--"])
         for text in ("", "[Other]\nTerminalApplication=ghostty\n", chosen.format("gone"), chosen.format(""), chosen.format("'")):
             self.assertEqual(asked(text), ["konsole", "--separate", "-e"], text)
         have.remove("konsole")
@@ -422,6 +564,18 @@ class Restart(Base):
         self.assertEqual(self.names(), ["Clock"], "also the next time")
         self.started = time.time() + 1
         self.assertEqual(self.names(), [], "Plasma was restarted")
+
+    def test_an_older_version_put_back(self):
+        """Its files are older than Plasma's start, and only the folder is new in its place."""
+        d = self.home / ".local/share/plasma/plasmoids"
+        shutil.copytree(d / "clock", self.home / "kept")
+        time.sleep(0.02)
+        self.started = time.time()
+        self.names()
+        time.sleep(0.02)
+        shutil.rmtree(d / "clock")
+        (self.home / "kept").rename(d / "clock")
+        self.assertEqual(self.names(), ["Clock"])
 
     def test_a_widget_added_just_now(self):
         self.assertEqual(self.names(), [], "Plasma has read its newest files")

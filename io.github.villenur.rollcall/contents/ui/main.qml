@@ -35,7 +35,7 @@ PlasmoidItem {
     ]
     hideOnWindowDeactivate: !cfg.pin
     toolTipMainText: cfg.showTooltip ? "Roll Call" : ""
-    toolTipSubText: cfg.showTooltip ? Logic.hover(Backend.rows, Backend.now, Backend.checked, Backend.offline, Backend.restart) : ""
+    toolTipSubText: cfg.showTooltip ? Logic.hover(Backend.rows, Backend.errors, Backend.now, Backend.checked, Backend.offline, Backend.restart) : ""
     toolTipTextFormat: Text.PlainText
 
     function showHistory(on) {
@@ -122,7 +122,7 @@ PlasmoidItem {
                 spacing: K.Units.smallSpacing
 
                 Repeater {
-                    model: (Backend.error ? [Backend.error] : []).concat(Backend.errors.map(e => e.name + ": " + e.why))
+                    model: [Backend.windowError, Backend.error].filter(e => e).concat(Backend.errors.map(e => e.name + ": " + e.why))
                     C.Label { required property string modelData; text: modelData; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: K.Theme.negativeTextColor; font: K.Theme.smallFont; Layout.fillWidth: true }
                 }
 
@@ -137,7 +137,7 @@ PlasmoidItem {
                     }
                 }
                 Section {
-                    title: full.waitingRows.length ? "Waiting (" + full.waitingRows.length + ")" : Backend.checked ? "All apps are up to date" : "Press Check now to begin"
+                    title: Logic.heading(Backend.rows, Backend.errors, Backend.checked)
                     C.Button {
                         visible: full.ready.length > 1
                         text: "Update all"
@@ -146,6 +146,12 @@ PlasmoidItem {
                     }
                 }
                 Rows { model: full.waitingRows }
+                ColumnLayout {
+                    visible: Backend.checked > 0 && !Backend.rows.length && !Backend.errors.length
+                    spacing: K.Units.smallSpacing
+                    C.Label { text: "Roll Call shows the apps in Upkeep, and apps you add yourself. With Upkeep, turn on “Add the upkeep command” in its settings."; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                    C.Button { text: "How to add apps"; icon.name: "internet-services"; onClicked: Qt.openUrlExternally("https://github.com/VilleNur/roll-call#what-it-can-check") }
+                }
 
                 Section { visible: full.failingRows.length > 0; title: "Needs a look (" + full.failingRows.length + ")" }
                 Rows { model: full.failingRows }

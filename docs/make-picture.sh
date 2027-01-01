@@ -45,6 +45,7 @@ chmod +x "$home"/.local/bin/*
 # The widget's two parts in one window, grabbed as a picture.
 main=$work/pkg/contents/ui/main.qml
 sed -i '0,/^import QtQuick.Layouts$/s//&\nimport QtQuick.Window/; $ d' "$main"
+sed -i 's/inWindow: Qt.application.name.*/inWindow: false/' "$main" # as on a panel
 cat >> "$main" <<'E'
     property QtObject shotWindow: Window {
         visible: true; width: shot.width; height: shot.height; color: "transparent"

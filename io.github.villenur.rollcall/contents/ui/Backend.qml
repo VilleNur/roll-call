@@ -21,6 +21,7 @@ QtObject {
     property double tried: 0
     property double now: Date.now() / 1000
     property string error: ""
+    property string windowError: "" // kept until the next window or check
     property var wishes: ({})      // what each widget's settings say
     readonly property real everyHours: Logic.shortest(Object.values(wishes).map(w => w.hours))
     readonly property string helper: decodeURIComponent(Qt.resolvedUrl("../code/updates.py").toString().replace(/^file:\/\//, ""))
@@ -40,6 +41,7 @@ QtObject {
     function check(byHand) {
         if (busy) return
         busy = true
+        windowError = ""
         tried = Date.now() / 1000
         ask(["check"].concat(!byHand && Object.values(wishes).some(w => w.notify) ? ["--notify"] : []))
     }
@@ -47,6 +49,7 @@ QtObject {
         if (windows === 0) opened = Date.now() / 1000
         windows += 1
         later.stop()
+        windowError = ""
         ask(["terminal"].concat(args))
     }
     function restartPlasma() { if (windows === 0 && !restarting) { restarting = true; ask(["restart-plasma"]) } }
@@ -68,7 +71,7 @@ QtObject {
             if (what === "restart-plasma") backend.restarting = false
             if (what === "terminal") {
                 backend.windows -= 1
-                backend.error = failed ? (data.stderr || "").trim() : ""
+                if (failed) backend.windowError = (data.stderr || "").trim().split("\n").pop() || "The update window didn't open."
                 backend.show()
                 if (backend.windows === 0) backend.answer = backend.seq
                 return

@@ -1,0 +1,28 @@
+name: Bug report
+description: Something doesn't work as the README says
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. **Leave out your name, user name, computer's name, and apps you don't want to tell about**, also from pictures.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: What did the widget show, what did you do, and does it happen every time?
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Your system
+      placeholder: Distribution, Plasma version, Upkeep version if you use it, and your terminal program
+    validations:
+      required: true
+  - type: textarea
+    id: try
+    attributes:
+      label: For your own checks, what "updates.py try" says (optional)
+      description: The command is in the README, under *Your own checks*. It shows your commands and folders, so read it before you paste it.
+      render: text
