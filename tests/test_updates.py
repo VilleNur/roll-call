@@ -56,6 +56,8 @@ class Base(unittest.TestCase):
         p = mock.patch.dict(os.environ, env)
         p.start()
         self.addCleanup(p.stop)
+        for k in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"):  # set on some computers, also GitHub's
+            os.environ.pop(k, None)
         spec = importlib.util.spec_from_file_location("updates", CODE)
         self.u = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.u)
