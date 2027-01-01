@@ -25,6 +25,7 @@ day. Started 2027-01-01, for a desktop PC and a laptop.
 | Own skip and pause, not Upkeep's | The same buttons work for every source. Upkeep's pause doesn't quiet an app whose check fails, and its command can't skip a version |
 | An app that can't be checked is not counted on the icon | It is nothing to install, and may last for weeks |
 | No system packages in the list, only in the history (2027-01-01) | Cachy-Update checks them every hour, has its own icon, lists the versions, marks kernels and tells when to restart. A first version had a row with their number and a button, which added nothing. In the history they help to see what changed on one day |
+| Cachy-Update keeps its own icon (2027-01-01) | Letting this widget take its place was looked at, for fewer icons. Ville prefers the split: the system's official updates there, the extra apps here. Both hide in the system tray when nothing waits |
 | Updates run in a terminal window, in a systemd scope of their own | They can ask questions. An update that restarts Plasma would otherwise end itself half way |
 | Own checks are lists of words in a file, not a settings page | No shell to quote for, and they are set once |
 | All names and notes are plain text, notes without pictures and link addresses, links only `https` | They come from strangers. Qt would show HTML in them and fetch its pictures |
